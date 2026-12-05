@@ -420,6 +420,40 @@ from that.
 | `public/roster.enc` | AES-256-GCM ciphertext, key from PBKDF2-SHA256 at 210,000 iterations |
 | Everywhere else | Role ids only — `TG-1`, `ASPL-QM`, `QM-YOUTH` |
 
+### The roles
+
+Roles are the thing that stands in for a person everywhere a name would otherwise go, so they are
+worth knowing. `packs/<pack>/resources.csv` is the authoritative list; this is its shape for
+NYLT 27-1, grouped by the `team` column the block editor groups people by.
+
+| Team | Roles |
+|---|---|
+| `adult` | `CD` Course Director · `ACD` Assistant Course Director · `ADVISOR` Course Advisor · `CHO` Health Officer · `QM-ADULT` Quartermaster Adult · `ASM-SVC` · `ASM-PGM` · `ASM-PGM-2` · `SCRIBE-1` |
+| `senior` | `SPL` Senior Patrol Leader · `YCL` Youth Course Lead · `ASPL-SVC` · `ASPL-PGM` · `ASPL-QM` |
+| `tg` | `TG-1` … `TG-6` — six Troop Guides, two to a patrol. There are no Assistant Troop Guides |
+| `qm` | `QM-YOUTH` and `QM-1` … `QM-6`, labelled **Quartermaster Youth 1–7**. Seven equal slots, no lead |
+| `unassigned` | `TBD-1` — a staff member whose role is not decided yet |
+
+Two things about that list are deliberate and easy to undo by accident:
+
+**`QM-YOUTH` is Quartermaster Youth 1, not a separate kind of role.** Its id is historical. The
+seven are equals, and the id was kept rather than renumbered because it is assigned on the
+schedule — renumbering would have moved people between blocks.
+
+**One role, one person.** The list is kept the same length as the staff: a slot nobody holds gets
+removed, a person with no slot gets one. That is why `ADVISOR`, `ASM-PGM-2` and `TBD-1` exist and
+why the Scribe 2/3 and Cook slots do not.
+
+Changing a role id is not a rename: `resource_ids` on placements point at ids, and an id that
+stops existing renders as a raw code instead of a name. Undo can also resurrect an id the pack no
+longer has, which looks like nothing being wrong. `npm run check:schedule` catches both.
+
+### Editing the roster
+
+**There is no way to do this in the browser.** The site only ever decrypts names; it never writes
+them, and `roster.enc` is a static file rather than something the API stores. Editing needs a
+checkout and a terminal:
+
 Managing names without exposing them, via `npm run roster`:
 
 | Command | Does | Prints names? |
