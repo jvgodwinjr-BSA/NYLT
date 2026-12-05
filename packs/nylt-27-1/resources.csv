@@ -17,10 +17,8 @@ TG-1,Troop Guide 1,role,tg,50
 TG-2,Troop Guide 2,role,tg,51
 TG-3,Troop Guide 3,role,tg,52
 TG-4,Troop Guide 4,role,tg,53
-ATG-1,Assistant Troop Guide 1,role,tg,60
-ATG-2,Assistant Troop Guide 2,role,tg,61
-ATG-3,Assistant Troop Guide 3,role,tg,62
-ATG-4,Assistant Troop Guide 4,role,tg,63
+TG-5,Troop Guide 5,role,tg,54
+TG-6,Troop Guide 6,role,tg,55
 QM-1,Quartermaster Staff 1,role,qm,70
 QM-2,Quartermaster Staff 2,role,qm,71
 QM-3,Quartermaster Staff 3,role,qm,72
