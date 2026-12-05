@@ -2,6 +2,7 @@ id,role,kind,team,sort
 CD,Course Director,role,senior,10
 ACD,Assistant Course Director,role,senior,11
 CHO,Council Rep / Camp Health Officer,role,adult,12
+ADVISOR,Course Advisor,role,adult,13
 SPL,Senior Patrol Leader,role,senior,20
 YCL,Youth Course Lead,role,senior,21
 ASPL-SVC,ASPL — Service,role,senior,22
@@ -11,6 +12,7 @@ QM-ADULT,Quartermaster (adult),role,qm,30
 QM-YOUTH,Quartermaster (youth),role,qm,31
 ASM-SVC,ASM — Service,role,adult,40
 ASM-PGM,ASM — Program,role,adult,41
+ASM-PGM-2,ASM — Program 2,role,adult,42
 TG-1,Troop Guide 1,role,tg,50
 TG-2,Troop Guide 2,role,tg,51
 TG-3,Troop Guide 3,role,tg,52
