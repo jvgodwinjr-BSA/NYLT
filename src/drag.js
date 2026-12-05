@@ -1,9 +1,9 @@
 // Pointer-event drag for the whole canvas: rail item -> canvas (create), block move, block resize. One code path.
 // Nothing here writes state until pointerup; a ghost shows where the block will land, snapped to the 15-minute grid.
-import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=13';
-import { state, currentEvent, activityById, addPlacement, updatePlacement, select } from './state.js?v=13';
-import { yToMin, minToY } from './canvas.js?v=13';
-import { fmtRange } from './util.js?v=13';
+import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=14';
+import { state, currentEvent, activityById, addPlacement, updatePlacement, select } from './state.js?v=14';
+import { yToMin, minToY, blockMetaText, isCompact } from './canvas.js?v=14';
+import { fmtRange } from './util.js?v=14';
 
 const DRAG_THRESHOLD = 4; // px before a press becomes a drag (so clicks still select)
 
@@ -36,7 +36,7 @@ function makeGhost(label, duration, track, evTrackCount) {
   g.className = 'block ghost';
   g.style.height = `${(duration / SLOT_MIN) * PX_PER_SLOT}px`;
   g.style.width = `${track?.is_all_hands ? evTrackCount * LANE_PX : LANE_PX}px`;
-  g.innerHTML = `<div class="b-name"></div><div class="b-time"></div>`;
+  g.innerHTML = `<div class="b-name"></div><div class="b-meta"></div>`;
   g.querySelector('.b-name').textContent = label;
   document.body.append(g);
   return g;
@@ -90,7 +90,9 @@ export function installDrag({ rail, canvas, onChange }) {
       if (day) dur = Math.min(dur, day.endMin - p.start_min);
       session.newDuration = dur;
       session.srcEl.style.height = `${(dur / SLOT_MIN) * PX_PER_SLOT}px`;
-      session.srcEl.querySelector('.b-time').textContent = fmtRange(p.start_min, p.start_min + dur);
+      // Resizing across two slots changes the layout, not just the text, so the class follows.
+      session.srcEl.classList.toggle('compact', isCompact(dur));
+      session.srcEl.querySelector('.b-meta').textContent = blockMetaText(p, dur);
       return;
     }
     const t = targetFor(e.clientX, e.clientY, session.duration, session.grabOffsetY);
@@ -103,7 +105,7 @@ export function installDrag({ rail, canvas, onChange }) {
     g.style.width = `${span ? t.ev?.tracks?.length * LANE_PX || currentEvent().tracks.length * LANE_PX : LANE_PX}px`;
     g.style.left = `${rect.left + GUTTER_PX + (span ? 0 : t.laneIdx * LANE_PX)}px`;
     g.style.top = `${rect.top + minToY(t.start, t.day)}px`;
-    g.querySelector('.b-time').textContent = fmtRange(t.start, t.start + session.duration);
+    g.querySelector('.b-meta').textContent = fmtRange(t.start, t.start + session.duration);
     t.body.querySelector(`.lane[data-track-id="${t.track.id}"]`)?.classList.add('drop-ok');
     session.target = t;
   }
@@ -146,7 +148,7 @@ export function installDrag({ rail, canvas, onChange }) {
     else if (e.key === 'ArrowDown') { e.preventDefault(); updatePlacement(p.id, { start_min: Math.min(day.endMin - SLOT_MIN, p.start_min + step) }); }
     else if (e.key === 'ArrowLeft' && laneIdx > 0) { e.preventDefault(); updatePlacement(p.id, { track_id: ev.tracks[laneIdx - 1].id }); }
     else if (e.key === 'ArrowRight' && laneIdx < ev.tracks.length - 1) { e.preventDefault(); updatePlacement(p.id, { track_id: ev.tracks[laneIdx + 1].id }); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); import('./state.js?v=13').then((m) => m.removePlacement(p.id)); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); import('./state.js?v=14').then((m) => m.removePlacement(p.id)); }
     else if (e.key === 'Escape') { select(null); }
   });
 }

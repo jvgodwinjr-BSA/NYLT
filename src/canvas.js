@@ -1,10 +1,30 @@
 // Center canvas: one section per event day, lanes per track, blocks sized by duration on the 15-minute spine.
-import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=13';
-import { state, currentEvent, eventPlacements, activityById, resourceLabel } from './state.js?v=13';
-import { el, clear, fmt12, fmtRange } from './util.js?v=13';
+import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=14';
+import { state, currentEvent, eventPlacements, activityById, resourceLabel } from './state.js?v=14';
+import { el, clear, fmt12, fmtRange } from './util.js?v=14';
 
 export const slotsBetween = (a, b) => (b - a) / SLOT_MIN;
 export const minToY = (min, day) => slotsBetween(day.startMin, min) * PX_PER_SLOT;
+
+/**
+ * One slot is 16px and the block keeps 6px of padding, so under two slots there is not enough
+ * room to stack a name above anything. Those blocks lay out side by side instead.
+ */
+export const isCompact = (durationMin) => durationMin / SLOT_MIN < 2;
+
+/**
+ * The second line of a block: when it runs, and who is on it.
+ *
+ * Exported because resizing rewrites this line live, and a second copy of the formatting in
+ * drag.js would drift from this one. A compact block drops the time rather than the people — the
+ * row's position and the gutter already say when it is.
+ */
+export function blockMetaText(p, durationMin = p.duration_min) {
+  const who = (p.resource_ids ?? []).map(resourceLabel);
+  if (isCompact(durationMin)) return who.join(', ');
+  const range = fmtRange(p.start_min, p.start_min + durationMin);
+  return who.length ? `${range} · ${who.join(', ')}` : range;
+}
 export const yToMin = (y, day) => day.startMin + Math.round(y / PX_PER_SLOT) * SLOT_MIN;
 
 /** Geometry for a placement inside its day body. Returns null if the day is not on the canvas. */
@@ -52,13 +72,24 @@ export function renderCanvas(root, { violationsByPlacement = new Map() } = {}) {
       const a = activityById(p.activity_id);
       const v = violationsByPlacement.get(p.id) ?? [];
       const sev = v.some((x) => x.severity === 'hard') ? 'hard' : v.length ? 'soft' : '';
+      // Who is on a block used to be a third stacked line, which only cleared the block's height
+      // at 45 minutes — so most assignments were invisible on the canvas. It rides with the time
+      // instead, and a block too short for two lines puts the name and the people side by side.
+      // Nothing is ever dropped silently: the hover title carries the lot.
+      const compact = isCompact(p.duration_min);
+      const label = a?.name ?? p.activity_id;
+      const who = (p.resource_ids ?? []).map(resourceLabel);
+      const range = fmtRange(p.start_min, p.start_min + p.duration_min);
       const block = el('div.block', {
-        class: `block type-${a?.type ?? 'other'}${g.track?.is_all_hands ? ' all-hands' : ''}${state.selectedId === p.id ? ' selected' : ''}${sev ? ' viol-' + sev : ''}`,
-        dataset: { id: p.id }, title: v.map((x) => x.message).join('\n') || `${a?.name ?? p.activity_id}\n${fmtRange(p.start_min, p.start_min + p.duration_min)}`,
+        class: `block type-${a?.type ?? 'other'}${g.track?.is_all_hands ? ' all-hands' : ''}${state.selectedId === p.id ? ' selected' : ''}${sev ? ' viol-' + sev : ''}${compact ? ' compact' : ''}`,
+        dataset: { id: p.id },
+        title: v.map((x) => x.message).join('\n')
+          || `${label}\n${range}${who.length ? '\n' + who.join(', ') : ''}`,
         style: { top: `${g.top}px`, height: `${g.height}px`, left: `${g.left}px`, width: `${g.width}px` } },
-        el('div.b-name', {}, a?.name ?? p.activity_id),
-        el('div.b-time', {}, fmtRange(p.start_min, p.start_min + p.duration_min)),
-        p.resource_ids?.length ? el('div.b-res', {}, p.resource_ids.map(resourceLabel).join(' · ')) : null,
+        el('div.b-name', {}, label),
+        // Compact drops the time rather than the people: the row's position and the gutter already
+        // say when it is, and who is on it is the thing that was missing.
+        el('div.b-meta', {}, blockMetaText(p, p.duration_min)),
         el('div.b-resize', { dataset: { resize: p.id } }));
       body.append(block);
     }

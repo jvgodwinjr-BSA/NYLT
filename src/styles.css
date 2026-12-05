@@ -64,8 +64,16 @@ body { font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   border: 1px solid var(--logistics-b); border-left-width: 4px; background: var(--logistics); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .block.all-hands { opacity: .96; border-left-width: 6px; }
 .block .b-name { font-weight: 600; line-height: 1.2; }
-.block .b-time { color: #3a4552; font-size: 10px; }
-.block .b-res { color: #3a4552; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Time and who is on it share one line, so an assignment shows from two slots up rather than
+   three. Ellipsis rather than wrap: a block is a fixed height, and a second wrapped line would be
+   clipped silently instead of visibly truncated. */
+.block .b-meta { color: #3a4552; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.block .b-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* One slot is 16px, leaving 10px of content: not enough to stack anything. Name and people go
+   side by side on a single line, with the padding trimmed to buy back two pixels. */
+.block.compact { padding: 1px 5px; display: flex; align-items: baseline; gap: 5px; line-height: 1.25; }
+.block.compact .b-name { font-size: 10px; flex: 0 1 auto; min-width: 0; }
+.block.compact .b-meta { flex: 1 1 auto; min-width: 0; text-align: right; }
 .block .b-resize { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
 .block.selected { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 4; }
 .block.dragging { opacity: .7; z-index: 10; pointer-events: none; }
