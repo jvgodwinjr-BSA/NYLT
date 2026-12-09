@@ -10,10 +10,19 @@
 export class ApiUnavailable extends Error { constructor(m, status) { super(m); this.code = 'unavailable'; this.status = status; } }
 export class ApiUnauthorized extends Error { constructor(m) { super(m); this.code = 'unauthorized'; } }
 export class ApiConflict extends Error { constructor(m, current) { super(m); this.code = 'conflict'; this.current = current; } }
+/** The shared password reads and ticks tasks; changing the schedule needs the editor password. */
+export class ApiReadOnly extends Error { constructor(m) { super(m); this.code = 'read_only'; } }
 
-export function createApiStore({ endpoint = './api/placements.php', password }) {
+export function createApiStore({ endpoint = './api/placements.php', password, editorPassword = '' }) {
   let version = 0;
-  const headers = () => ({ 'X-Schedule-Password': password, 'Content-Type': 'application/json' });
+  let editor = editorPassword;
+  const headers = () => ({
+    'X-Schedule-Password': password,
+    // Sent on every request, including GET, because GET is how the client finds out whether the
+    // password is any good — the server answers with the role it granted.
+    ...(editor ? { 'X-Editor-Password': editor } : {}),
+    'Content-Type': 'application/json',
+  });
   const url = (packId, extra = '') => `${endpoint}?pack=${encodeURIComponent(packId)}${extra}`;
 
   async function parse(r) {
@@ -25,6 +34,8 @@ export function createApiStore({ endpoint = './api/placements.php', password }) 
   return {
     get version() { return version; },
     setVersion(v) { version = Number(v) || 0; },
+    get editorPassword() { return editor; },
+    setEditorPassword(v) { editor = v ?? ''; },
 
     /** @returns the stored schedule. Throws ApiUnauthorized / ApiUnavailable. */
     async load(packId) {
@@ -36,7 +47,12 @@ export function createApiStore({ endpoint = './api/placements.php', password }) 
       if (!r.ok) throw new ApiUnavailable(`Shared saving unavailable (HTTP ${r.status}).`, r.status);
       const d = await parse(r);
       version = Number(d.version) || 0;
-      return { placements: d.placements ?? [], customActivities: d.customActivities ?? [], tasks: d.tasks ?? {}, version, savedAt: d.savedAt, savedBy: d.savedBy };
+      // `role` is absent on a site whose api/config.php predates the split; there, the shared
+      // password still edits everything, so treat a silent server as an editor rather than
+      // locking someone out of their own schedule.
+      return { placements: d.placements ?? [], customActivities: d.customActivities ?? [], tasks: d.tasks ?? {},
+        version, savedAt: d.savedAt, savedBy: d.savedBy,
+        role: d.role ?? 'editor', editorPasswordSet: d.editorPasswordSet === true };
     },
 
     /** Version-checked write. Throws ApiConflict when someone else saved first. */
@@ -46,6 +62,7 @@ export function createApiStore({ endpoint = './api/placements.php', password }) 
       try { r = await fetch(url(packId, force ? '&force=1' : ''), { method: 'PUT', headers: headers(), body }); }
       catch (e) { throw new ApiUnavailable(`Could not reach the site (${e.message}).`, 0); }
       if (r.status === 401) throw new ApiUnauthorized('The site rejected the shared password.');
+      if (r.status === 403) throw new ApiReadOnly('This password can read the schedule and tick staff tasks, but not change the schedule itself.');
       if (r.status === 409) {
         const d = await parse(r);
         version = Number(d.currentVersion) || version;

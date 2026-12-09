@@ -5,6 +5,26 @@ Notable changes to the Program Scheduler. Format follows [Keep a Changelog](http
 ## [Unreleased]
 
 ### Added
+- **A view-only tier, so the schedule can be shared with the whole staff.** The shared password
+  now reads the schedule and ticks staff tasks; a separate **editor password** is required to
+  move, add, resize, reassign or delete a block. The header shows which you hold
+  (**👁 View only · Unlock editing** / **✏️ Editing · Lock**) and the editor password is cached
+  only for the tab, not the device.
+- Enforced in `api/placements.php`, not in the browser: a write that changes `placements` or
+  `customActivities` without the editor password is refused with `403 read_only`, and the
+  comparison ignores array and key order so a viewer's task tick is never refused by accident.
+  Hiding the drag handles is only the courtesy half.
+- `npm run api-password` now asks for an optional editor password and writes both hashes.
+  Omit it (or `--no-editor`) and the shared password edits everything, as before — an existing
+  site keeps working until the editor password is set.
+
+### Fixed
+- **Staff task status never reached the website.** Both calls to the shared store rebuilt the
+  document without `tasks`, and the store defaults that field to `{}`, so every save wrote an
+  empty task map over everyone's work and the 20-second poll pulled the empty one back — a tick
+  appeared to stick and then vanished. The live schedule had reached version 247 with zero task
+  entries stored. Now covered by a test that reads the call sites, because both halves of this
+  were individually correct and no unit test could see it.
 - **124 Quartermaster tasks in the catalog**, tagged `qm` plus a category and a suggested SD, so the rail's search surfaces the QM work for a weekend. `npm run import-qm-tasks` converts `scripts/qm-tasks-source.json` into extras rows; `npm run import-catalog` folds them into the pack. The pack now holds 213 activities.
 - Extras rows carry their own `source`, so a row's origin stays visible in `activities.csv`.
 - **Task status and a Progress panel.** Staff tasks now carry `todo` / `doing` / `blocked` / `done` with a role and a timestamp, set from a one-tap dot in the left rail or from the block editor. A **Progress** tab shows how far ahead of pace the team is, a per-weekend breakdown, and what the next weekend still needs.

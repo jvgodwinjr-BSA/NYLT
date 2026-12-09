@@ -1,21 +1,28 @@
-import { PACK_ID } from './config.js?v=14';
-import { loadPack, normalizeActivity } from './pack.js?v=14';
-import { state, subscribe, setEvent, setView, undo, redo, currentEvent, replaceSchedule, addPlacement, eventPlacements, select, activities } from './state.js?v=14';
-import { localStore, serializeSchedule, downloadText, pickFile } from './store/localStore.js?v=14';
-import { renderRail } from './catalog.js?v=14';
-import { renderCanvas } from './canvas.js?v=14';
-import { installDrag } from './drag.js?v=14';
-import { renderBlockEditor, showQuickActivity } from './editor.js?v=14';
-import { evaluate, byPlacement, coverageMatrix } from './conflicts.js?v=14';
-import { validateSchedule } from './validateSchedule.js?v=14';
-import { progress } from './progress.js?v=14';
-import { fetchRosterBlob, decryptRoster, cachePassword, cachedPassword, forgetRoster, cryptoAvailable } from './roster.js?v=14';
-import { createApiStore, ApiConflict, ApiUnauthorized } from './store/apiStore.js?v=14';
-import { el, clear } from './util.js?v=14';
-import { renderPrintView, printableEvents } from './export/printView.js?v=14';
-import { showHelp, renderHelpCard } from './help.js?v=14';
+import { PACK_ID } from './config.js?v=15';
+import { loadPack, normalizeActivity } from './pack.js?v=15';
+import { state, subscribe, setEvent, setView, undo, redo, currentEvent, replaceSchedule, addPlacement, eventPlacements, select, activities } from './state.js?v=15';
+import { localStore, serializeSchedule, downloadText, pickFile } from './store/localStore.js?v=15';
+import { renderRail } from './catalog.js?v=15';
+import { renderCanvas } from './canvas.js?v=15';
+import { installDrag } from './drag.js?v=15';
+import { renderBlockEditor, showQuickActivity } from './editor.js?v=15';
+import { evaluate, byPlacement, coverageMatrix } from './conflicts.js?v=15';
+import { validateSchedule } from './validateSchedule.js?v=15';
+import { progress } from './progress.js?v=15';
+import { fetchRosterBlob, decryptRoster, cachePassword, cachedPassword, forgetRoster, cryptoAvailable } from './roster.js?v=15';
+import { createApiStore, ApiConflict, ApiUnauthorized, ApiReadOnly } from './store/apiStore.js?v=15';
+import { el, clear } from './util.js?v=15';
+import { renderPrintView, printableEvents } from './export/printView.js?v=15';
+import { showHelp, renderHelpCard } from './help.js?v=15';
 
 const $ = (s) => document.querySelector(s);
+
+// The editor password lives in sessionStorage, not localStorage: it closes with the tab. The
+// shared password is for everyone and is remembered; this one unlocks changing the schedule, so
+// a staff phone left unlocked on a table is not an editing session.
+const ED_KEY = 'program-scheduler:editor';
+const cachedEditor = () => { try { return sessionStorage.getItem(ED_KEY) ?? ''; } catch { return ''; } };
+const cacheEditor = (v) => { try { v ? sessionStorage.setItem(ED_KEY, v) : sessionStorage.removeItem(ED_KEY); } catch {} };
 const LAST_EVENT_KEY = (packId) => `program-scheduler:last-event:${packId}`;
 const rememberEvent = (id) => { try { localStorage.setItem(LAST_EVENT_KEY(state.pack.id), id); } catch {} };
 const recalledEvent = () => { try { return localStorage.getItem(LAST_EVENT_KEY(state.pack.id)); } catch { return null; } };
@@ -34,7 +41,8 @@ function chooseEvent(explicit) {
 state.panelTab = 'event';
 state.violations = [];
 state.remote = null;          // ApiStore when the site is saving for us
-state.sync = 'local';         // local | pending | saving | saved | error | conflict
+state.editorPasswordSet = false; // whether this site has a view-only tier at all
+state.sync = 'local';         // local | pending | saving | saved | error | conflict | readonly
 state.syncNote = '';
 let saveTimer = null, pollTimer = null, retryAt = 0;
 
@@ -53,17 +61,33 @@ async function remoteSave(force = false) {
   clearTimeout(saveTimer);
   setSync('saving');
   try {
-    const r = await state.remote.save(state.pack.id, { placements: state.placements, customActivities: state.customActivities }, { force });
+    const r = await state.remote.save(state.pack.id,
+      // tasks included deliberately: the server rebuilds the stored document from exactly these
+      // fields, so anything left out here is wiped from everyone's copy on the next save.
+      { placements: state.placements, customActivities: state.customActivities, tasks: state.tasks }, { force });
     state.fileDirty = false;
     setSync('saved', new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
     return r;
   } catch (e) {
     if (e instanceof ApiConflict) { setSync('conflict'); showConflict(e.current); return; }
     if (e instanceof ApiUnauthorized) { state.remote = null; setSync('local', 'the site rejected the password'); return; }
+    // The server refused a schedule change from a view-only password. Nothing to retry: tell the
+    // person plainly and put the browser back in step with the site.
+    if (e instanceof ApiReadOnly) { state.canEdit = false; setSync('readonly', e.message); void reloadFromSite(); return; }
     retryAt = Date.now() + 15000;
     setSync('error', e.message);
     setTimeout(() => { if (state.sync === 'error') void remoteSave(); }, 15000);
   }
+}
+
+/** Pull the site's copy back over a local change the server would not take. */
+async function reloadFromSite() {
+  const peek = await state.remote?.peekVersion(state.pack.id);
+  if (!peek) return;
+  state.remote.setVersion(peek.version);
+  replaceSchedule({ placements: peek.data.placements ?? [], customActivities: peek.data.customActivities ?? [], tasks: peek.data.tasks ?? {} });
+  state.fileDirty = false;
+  render('data');
 }
 
 // Someone else's changes should show up without anyone reloading. Only adopt them when this
@@ -109,10 +133,10 @@ function renderHeader() {
       hard || soft ? `${hard ? hard + ' red' : ''}${hard && soft ? ' · ' : ''}${soft ? soft + ' amber' : ''}` : 'No issues'),
     el('span.spacer'),
     el('button.btn', { onClick: openHelp, title: 'How to use this' }, '? Help'),
-    el('button.btn', { onClick: undo, title: 'Ctrl/Cmd-Z' }, 'Undo'),
-    el('button.btn', { onClick: redo, title: 'Ctrl/Cmd-Shift-Z' }, 'Redo'),
+    state.canEdit ? el('button.btn', { onClick: undo, title: 'Ctrl/Cmd-Z' }, 'Undo') : null,
+    state.canEdit ? el('button.btn', { onClick: redo, title: 'Ctrl/Cmd-Shift-Z' }, 'Redo') : null,
     el('button.btn', { onClick: saveJson }, 'Save JSON'),
-    el('button.btn', { onClick: loadJson }, 'Load JSON'),
+    state.canEdit ? el('button.btn', { onClick: loadJson }, 'Load JSON') : null,
     el('div.menu', {}, el('button.btn', { onClick: (e) => e.currentTarget.parentElement.classList.toggle('open') }, 'Export ▾'),
       el('div.menu-items', {},
         el('button.btn', { onClick: () => exportRunOfShow() }, 'Run-of-show CSV (this event)'),
@@ -123,8 +147,67 @@ function renderHeader() {
     state.rosterBlob ? (state.roster
       ? el('button.btn', { onClick: () => { forgetRoster(); state.roster = null; state.password = null; state.remote = null; clearInterval(pollTimer); setSync('local', 'locked'); render('view'); }, title: 'Forget the password on this device and stop saving to the site' }, '🔓 Names on · Lock')
       : el('button.btn', { onClick: () => showGate(state.rosterBlob).then(async (ok) => { if (ok) await connectToSite(); render('view'); }) }, '🔒 Unlock names')) : null,
+    editLockButton(),
     syncIndicator(),
   ].filter(Boolean));
+}
+
+/**
+ * View-only / editing. Only shown once the site has told us an editor password exists — on a
+ * site that never set one there is nothing to unlock, and a button offering it would be a lie.
+ */
+function editLockButton() {
+  if (!state.remote || !state.editorPasswordSet) return null;
+  if (state.canEdit) {
+    return el('button.btn.editing', {
+      title: 'You can change the schedule. Click to go back to view-only on this device.',
+      onClick: () => {
+        cacheEditor('');
+        state.remote.setEditorPassword('');
+        state.canEdit = false;
+        select(null);
+        setSync(state.sync === 'readonly' ? 'saved' : state.sync, 'view only');
+        render('all');
+      },
+    }, '✏️ Editing · Lock');
+  }
+  return el('button.btn', { onClick: () => showEditorGate(), title: 'Enter the editor password to change the schedule' }, '👁 View only · Unlock editing');
+}
+
+/** Password prompt for editing. Verified against the server, never against anything local. */
+function showEditorGate() {
+  const pw = el('input', { type: 'password', placeholder: 'Editor password', autocomplete: 'current-password' });
+  const err = el('p.err', { style: { display: 'none' } });
+  const overlay = el('div.gate', {}, el('form', {
+    onSubmit: async (e) => {
+      e.preventDefault();
+      state.remote.setEditorPassword(pw.value);
+      let role = 'viewer';
+      try { role = (await state.remote.load(state.pack.id)).role; }
+      catch (ex) { state.remote.setEditorPassword(cachedEditor()); err.textContent = ex.message; err.style.display = ''; return; }
+      if (role !== 'editor') {
+        state.remote.setEditorPassword(cachedEditor());
+        err.textContent = 'That is not the editor password.';
+        err.style.display = '';
+        pw.select();
+        return;
+      }
+      cacheEditor(pw.value);
+      state.canEdit = true;
+      overlay.remove();
+      // The load above already pulled the site's current copy; adopt it so editing starts in step.
+      await reloadFromSite();
+      setSync('saved', 'editing unlocked');
+      render('all');
+    },
+  },
+    el('h2', { style: { margin: 0 } }, 'Unlock editing'),
+    el('p.muted', { style: { margin: 0 } }, 'The shared password shows the schedule and ticks staff tasks. Moving, adding or reassigning blocks needs the editor password — ask the Course Director.'),
+    pw, err,
+    el('button.btn.primary', { type: 'submit' }, 'Unlock'),
+    el('button.btn', { type: 'button', onClick: () => overlay.remove() }, 'Cancel')));
+  document.body.append(overlay);
+  setTimeout(() => pw.focus(), 0);
 }
 
 function syncIndicator() {
@@ -136,7 +219,10 @@ function syncIndicator() {
   const map = {
     pending: ['sync', '● saving soon'],
     saving: ['sync', 'saving to site…'],
-    saved: ['sync ok', `✓ saved to site${state.syncNote ? ' · ' + state.syncNote : ''}`],
+    saved: [`sync ok${state.canEdit ? '' : ' view'}`, state.canEdit
+      ? `✓ saved to site${state.syncNote ? ' · ' + state.syncNote : ''}`
+      : '👁 view only · tasks save'],
+    readonly: ['sync bad', '⚠ not saved — view only'],
     error: ['sync bad', `⚠ not saved — retrying`],
     conflict: ['sync bad', '⚠ conflict — see banner'],
   };
@@ -218,8 +304,8 @@ function showImportReport(filename, { blocking, warning, counts, removes = 0 }) 
     document.addEventListener('keydown', onKey);
   });
 }
-async function exportRunOfShow() { const m = await import('./export/runOfShow.js?v=14'); m.exportRunOfShowCsv(); }
-async function exportSheetSync() { const m = await import('./export/sheetSync.js?v=14'); m.exportSheetSyncCsv(); }
+async function exportRunOfShow() { const m = await import('./export/runOfShow.js?v=15'); m.exportRunOfShowCsv(); }
+async function exportSheetSync() { const m = await import('./export/sheetSync.js?v=15'); m.exportSheetSyncCsv(); }
 
 // ---------- roster gate ----------
 function showGate(blob) {
@@ -402,15 +488,20 @@ export function render(what = 'all') {
 // dev, PHP off) or unreachable, so the app still works rather than showing nothing.
 async function connectToSite() {
   if (!state.password || new URLSearchParams(location.search).has('local')) { setSync('local', state.password ? '' : 'no password'); return; }
-  const api = createApiStore({ password: state.password });
+  const api = createApiStore({ password: state.password, editorPassword: cachedEditor() });
   try {
     const remote = await api.load(state.pack.id);
     state.remote = api;
+    state.editorPasswordSet = remote.editorPasswordSet;
+    state.canEdit = remote.role === 'editor';
+    // A cached editor password the server no longer accepts (it was changed) is worse than none:
+    // it would keep being sent and keep failing.
+    if (!state.canEdit && cachedEditor()) { cacheEditor(''); api.setEditorPassword(''); }
     const localCount = state.placements.length;
     if (remote.version === 0 && localCount) {
       // First run against a fresh server: push what this browser already has rather than
       // silently replacing the person's work with an empty schedule.
-      await api.save(state.pack.id, { placements: state.placements, customActivities: state.customActivities }, { force: true });
+      await api.save(state.pack.id, { placements: state.placements, customActivities: state.customActivities, tasks: state.tasks }, { force: true });
       setSync('saved', 'moved this browser\'s plan to the site');
     } else {
       replaceSchedule({ placements: remote.placements, customActivities: remote.customActivities, tasks: remote.tasks });
@@ -420,6 +511,9 @@ async function connectToSite() {
     startPolling();
   } catch (e) {
     state.remote = null;
+    // Offline or unconfigured: this browser keeps its own copy, and editing it harms nobody
+    // because nothing here reaches the site.
+    state.canEdit = true;
     setSync('local', e.code === 'unavailable' && e.status === 503 ? 'shared saving not set up yet' : e.message);
   }
 }

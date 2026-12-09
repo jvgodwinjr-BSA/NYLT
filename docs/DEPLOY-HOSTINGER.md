@@ -85,6 +85,30 @@ Note the LiteSpeed **Cache Manager** in hPanel is a *separate* cache from the CD
 
 `npm run build`, zip the contents of `dist/`, upload to `public_html` with hPanel's File Manager. The site works from any subfolder too — all paths are relative.
 
+## Setting the editor password (the view-only tier)
+
+By default one password does everything. To make the shared password view-only, so staff can read
+the schedule and tick their tasks but not move blocks:
+
+```
+npm run api-password          # asks for the shared password, then the editor password
+git add api/config.php && git commit -m "Set an editor password" && git push
+```
+
+Merge to `main`; the tier is live on the next deploy. The file holds two salts and two
+PBKDF2-SHA256 hashes and never a password, so committing it is safe.
+
+**Know the editor password before you push.** The moment that file lands, the shared password
+stops being able to move anything — including yours. Press **👁 View only · Unlock editing** in
+the header and enter it.
+
+To undo the split, run `npm run api-password -- --no-editor` and push: the shared password edits
+everything again.
+
+**It is enforced by the server.** `api/placements.php` refuses a write that changes the schedule
+without the editor password, so hiding the controls in the browser is not what is protecting it.
+A viewer's save is allowed only when it changes nothing but the task map.
+
 ## Changing the password / names
 
 Edit `roster.local.csv` (never committed), run `npm run encrypt-roster`, commit the new `public/roster.enc`, push. Everyone who had the old password needs the new one; the sessionStorage cache clears when the tab closes.

@@ -10,7 +10,7 @@
 //
 // The shared password is deliberately not written here. A card handed to two dozen teenagers gets
 // photographed and forwarded, and at that point encrypting the roster has bought nothing.
-import { el, clear } from './util.js?v=14';
+import { el, clear } from './util.js?v=15';
 
 export const HELP = [
   {
@@ -61,8 +61,15 @@ export const HELP = [
         'If it says **browser only**, your changes are stuck on your own phone. Enter the password to fix it.'],
   },
   {
+    h: 'Can I break it?',
+    card: true,
+    p: ['No. Your password shows you the schedule and lets you tick your own jobs off — it cannot move anything.',
+        'If you drag a block, nothing happens. That is on purpose, not a bug. Only the Course Director can change the plan, so ask them.'],
+  },
+  {
     h: 'Moving things on the schedule',
-    p: ['Drag an activity from the left onto a lane. Drag a block to move it, or drag its bottom edge to make it longer.',
+    p: ['**Only with the editor password.** The header says which you have: **👁 View only** or **✏️ Editing**.',
+        'Drag an activity from the left onto a lane. Drag a block to move it, or drag its bottom edge to make it longer.',
         'Lanes run side by side: **TG & Presenters** and **Quartermasters** work at the same time. **All Hands** blocks (like meals) span everything, because at meals we are all together.',
         'Nothing is ever refused — if a move causes a clash, it lands anyway and turns red so a person can decide.'],
   },

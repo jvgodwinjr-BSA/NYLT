@@ -34,15 +34,25 @@ if (!is_file($configPath)) {
 $cfg = require $configPath;
 
 // --- auth ---------------------------------------------------------------
-$given = (string)($_SERVER['HTTP_X_SCHEDULE_PASSWORD'] ?? '');
-$ok = false;
-if ($given !== '' && isset($cfg['salt'], $cfg['hash'], $cfg['iterations'])) {
-    $calc = hash_pbkdf2('sha256', $given, (string)base64_decode((string)$cfg['salt']), (int)$cfg['iterations'], 32, true);
-    $ok = hash_equals((string)base64_decode((string)$cfg['hash']), $calc);
+// Two passwords. The shared one is the price of entry and is all most of the staff ever get;
+// the editor one is what lets you change the schedule. `editor` missing from the config means
+// the site was set up before the split, so the shared password still does everything.
+function verify(string $given, array $rule): bool {
+    if ($given === '' || !isset($rule['salt'], $rule['hash'], $rule['iterations'])) return false;
+    $calc = hash_pbkdf2('sha256', $given, (string)base64_decode((string)$rule['salt']), (int)$rule['iterations'], 32, true);
+    return hash_equals((string)base64_decode((string)$rule['hash']), $calc);
 }
-if (!$ok) {
+
+if (!verify((string)($_SERVER['HTTP_X_SCHEDULE_PASSWORD'] ?? ''), $cfg)) {
     usleep(250000); // blunt the rate of online guessing
     out(401, ['error' => 'unauthorized']);
+}
+
+$hasEditorPassword = isset($cfg['editor']) && is_array($cfg['editor']);
+$role = 'editor';
+if ($hasEditorPassword) {
+    $role = verify((string)($_SERVER['HTTP_X_EDITOR_PASSWORD'] ?? ''), $cfg['editor']) ? 'editor' : 'viewer';
+    if ($role === 'viewer' && ($_SERVER['HTTP_X_EDITOR_PASSWORD'] ?? '') !== '') usleep(250000);
 }
 
 // --- storage ------------------------------------------------------------
@@ -71,9 +81,12 @@ function withTasksAsObject(array $doc): array {
 }
 
 if ($method === 'GET') {
-    if (!is_file($file)) out(200, $empty);
-    $data = json_decode((string)file_get_contents($file), true);
-    out(200, is_array($data) ? withTasksAsObject($data) : $empty);
+    $data = is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
+    $doc = is_array($data) ? withTasksAsObject($data) : $empty;
+    // The browser hides what it cannot use, but this is only a hint: the PUT below is the gate.
+    $doc['role'] = $role;
+    $doc['editorPasswordSet'] = $hasEditorPassword;
+    out(200, $doc);
 }
 
 if ($method !== 'PUT' && $method !== 'POST') out(405, ['error' => 'method_not_allowed']);
@@ -98,6 +111,35 @@ if (!$force && $sent !== $curVersion) {
         'error' => 'conflict', 'yourVersion' => $sent, 'currentVersion' => $curVersion,
         'current' => is_array($cur) ? withTasksAsObject($cur) : $empty,
     ]);
+}
+
+// A viewer may tick a staff task and nothing else. Checked here rather than trusted from the
+// browser, and checked after the version test above so that someone else's edit arriving mid-tick
+// reads as the conflict it is rather than as a permission problem.
+//
+// The comparison is order- and key-insensitive: the client rebuilds these arrays constantly, and
+// a viewer whose placements merely came back in a different order has still changed nothing.
+function canon($v) {
+    if (!is_array($v)) return $v;
+    if ($v !== [] && array_keys($v) === range(0, count($v) - 1)) return array_map('canon', $v);
+    ksort($v);
+    return array_map('canon', $v);
+}
+function sig($list): string {
+    $l = is_array($list) ? array_values($list) : [];
+    usort($l, fn($a, $b) => strcmp((string)($a['id'] ?? ''), (string)($b['id'] ?? '')));
+    return (string)json_encode(canon($l));
+}
+
+if ($role === 'viewer') {
+    $curPlacements = (is_array($cur) && isset($cur['placements']) && is_array($cur['placements'])) ? $cur['placements'] : [];
+    $curCustom = (is_array($cur) && isset($cur['customActivities']) && is_array($cur['customActivities'])) ? $cur['customActivities'] : [];
+    $newCustom = isset($body['customActivities']) && is_array($body['customActivities']) ? $body['customActivities'] : [];
+    if (sig($body['placements']) !== sig($curPlacements) || sig($newCustom) !== sig($curCustom)) {
+        flock($fh, LOCK_UN); fclose($fh);
+        out(403, ['error' => 'read_only',
+            'message' => 'This password can read the schedule and tick staff tasks, but not change the schedule itself.']);
+    }
 }
 
 $next = [

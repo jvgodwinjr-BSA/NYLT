@@ -232,3 +232,19 @@ test('off-grid durations are snapped to 15 minutes and reported', () => {
   assert.match(stdout, /20 -> 15/);
   assert.ok(csv.includes(',15,'), csv);
 });
+
+// The server rebuilds the stored document from an explicit list of fields, so any field the
+// client leaves out of a save is wiped for everyone on the next write. `tasks` was left out for
+// 247 versions: every tick saved an empty map over itself, and the 20-second poll then pulled
+// that empty map back, so staff saw their own tick vanish. Nothing in the unit tests could see
+// it, because both halves were individually correct.
+test('every save to the site carries the task map', () => {
+  const main = rf(resolve('src/main.js'), 'utf8');
+  // Only the remote store: localStore.save() serializes the whole of state and is not at risk.
+  const sites = [...main.matchAll(/(?:state\.remote|api)\.save\(/g)].map((m) => main.slice(m.index, m.index + 320));
+  assert.ok(sites.length >= 2, `expected both remote save call sites in main.js, found ${sites.length}`);
+  for (const call of sites) {
+    assert.match(call, /tasks:\s*state\.tasks/,
+      `a save() to the site omits tasks, which silently wipes every staff task status:\n${call.slice(0, 200)}`);
+  }
+});

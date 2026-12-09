@@ -245,3 +245,16 @@ body { font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 .btn.danger:hover { background: #fff1f2; }
 .imp-loss { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: #fff1f2; border: 1px solid var(--hard);
   color: var(--hard); font-weight: 600; font-size: 12px; }
+
+/* ---- view-only ---------------------------------------------------------- */
+/* The editing state is a toggle people need to find at a glance, so it is coloured rather than
+   just labelled: green while you can change things, plain while you cannot. */
+.btn.editing { border-color: #1a7f37; color: #1a7f37; font-weight: 600; }
+.save-state.sync.ok.view { color: var(--muted); font-weight: 400; }
+
+/* The read-only block panel: a short definition list, not a form. */
+.ro-rows { display: grid; gap: 6px; margin: 10px 0; }
+.ro-row { display: grid; grid-template-columns: 62px 1fr; gap: 8px; align-items: baseline; font-size: 13px; }
+.ro-k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+.ro-v { overflow-wrap: anywhere; }
+.ro-note { font-size: 11px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 10px; }

@@ -1,9 +1,9 @@
 // Pointer-event drag for the whole canvas: rail item -> canvas (create), block move, block resize. One code path.
 // Nothing here writes state until pointerup; a ghost shows where the block will land, snapped to the 15-minute grid.
-import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=14';
-import { state, currentEvent, activityById, addPlacement, updatePlacement, select } from './state.js?v=14';
-import { yToMin, minToY, blockMetaText, isCompact } from './canvas.js?v=14';
-import { fmtRange } from './util.js?v=14';
+import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=15';
+import { state, canEdit, currentEvent, activityById, addPlacement, updatePlacement, select } from './state.js?v=15';
+import { yToMin, minToY, blockMetaText, isCompact } from './canvas.js?v=15';
+import { fmtRange } from './util.js?v=15';
 
 const DRAG_THRESHOLD = 4; // px before a press becomes a drag (so clicks still select)
 
@@ -53,7 +53,7 @@ export function installDrag({ rail, canvas, onChange }) {
   };
 
   rail.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !canEdit()) return;
     // Controls inside a rail item (the task status buttons) are clicks, not drag handles.
     if (e.target.closest('.no-drag')) return;
     const item = e.target.closest('.rail-item'); if (!item) return;
@@ -69,6 +69,7 @@ export function installDrag({ rail, canvas, onChange }) {
     const a = activityById(p.activity_id);
     const rect = block.getBoundingClientRect(); // before select(): selecting re-renders and detaches this element
     select(p.id);
+    if (!canEdit()) return; // selection stands; dragging does not
     if (resize) start(e, { kind: 'resize', placement: p, label: a?.name ?? '', duration: p.duration_min, srcEl: block });
     else start(e, { kind: 'move', placement: p, label: a?.name ?? '', duration: p.duration_min, grabOffsetY: e.clientY - rect.top, srcEl: block });
   });
@@ -129,7 +130,7 @@ export function installDrag({ rail, canvas, onChange }) {
     const ev = currentEvent();
     if (s.kind === 'create') {
       const p = addPlacement({ activity_id: s.activity.id, event_id: ev.id, track_id: t.track.id, day: t.day.date, start_min: t.start });
-      cleanup(); select(p.id); onChange?.();
+      cleanup(); if (p) select(p.id); onChange?.();
     } else {
       const p = s.placement;
       if (p.day !== t.day.date || p.track_id !== t.track.id || p.start_min !== t.start) updatePlacement(p.id, { day: t.day.date, track_id: t.track.id, start_min: t.start });
@@ -140,6 +141,8 @@ export function installDrag({ rail, canvas, onChange }) {
   // Keyboard: nudge the selected block. Handled here so drag.js owns all placement geometry changes.
   document.addEventListener('keydown', (e) => {
     if (!state.selectedId || /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.key === 'Escape') { select(null); return; } // closing works for everyone
+    if (!canEdit()) return;
     const p = state.placements.find((x) => x.id === state.selectedId); if (!p) return;
     const ev = currentEvent(); const day = ev.days.find((d) => d.date === p.day); if (!day) return;
     const laneIdx = ev.tracks.findIndex((t) => t.id === p.track_id);
@@ -148,7 +151,6 @@ export function installDrag({ rail, canvas, onChange }) {
     else if (e.key === 'ArrowDown') { e.preventDefault(); updatePlacement(p.id, { start_min: Math.min(day.endMin - SLOT_MIN, p.start_min + step) }); }
     else if (e.key === 'ArrowLeft' && laneIdx > 0) { e.preventDefault(); updatePlacement(p.id, { track_id: ev.tracks[laneIdx - 1].id }); }
     else if (e.key === 'ArrowRight' && laneIdx < ev.tracks.length - 1) { e.preventDefault(); updatePlacement(p.id, { track_id: ev.tracks[laneIdx + 1].id }); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); import('./state.js?v=14').then((m) => m.removePlacement(p.id)); }
-    else if (e.key === 'Escape') { select(null); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); import('./state.js?v=15').then((m) => m.removePlacement(p.id)); }
   });
 }

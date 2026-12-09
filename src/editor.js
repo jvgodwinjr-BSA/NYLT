@@ -1,8 +1,8 @@
 // Right-panel block editor and the Quick Activity form.
-import { TYPE_ORDER } from './config.js?v=14';
-import { state, activityById, currentEvent, updatePlacement, removePlacement, addCustomActivity, resourceLabel, select, setTaskStatus } from './state.js?v=14';
-import { el, fmtRange, minToHHMM, hhmmToMin, snap } from './util.js?v=14';
-import { isTask, taskStatus, taskEntry, taskKey, TASK_STATUSES, TASK_STATUS_LABEL } from './progress.js?v=14';
+import { TYPE_ORDER } from './config.js?v=15';
+import { state, canEdit, activityById, currentEvent, updatePlacement, removePlacement, addCustomActivity, resourceLabel, select, setTaskStatus } from './state.js?v=15';
+import { el, fmtRange, minToHHMM, hhmmToMin, snap } from './util.js?v=15';
+import { isTask, taskStatus, taskEntry, taskKey, TASK_STATUSES, TASK_STATUS_LABEL } from './progress.js?v=15';
 
 /**
  * Status control for a staff task. Shown wherever a task is — on a placed block, and in the rail
@@ -63,6 +63,7 @@ export function renderBlockEditor(root, p, violations = []) {
   const day = ev.days.find((d) => d.date === p.day);
   const res = state.pack.resources;
   const teams = [...new Set(res.map((r) => r.team))];
+  if (!canEdit()) return renderBlockReadOnly(root, p, a, ev, violations);
   // append() inserts the string "null" for a null argument — el() filters its children, this does
   // not. Two of the rows below are conditional, so the list is filtered before it goes in.
   root.append(...[
@@ -92,6 +93,34 @@ export function renderBlockEditor(root, p, violations = []) {
       el('button.btn', { onClick: () => removePlacement(p.id) }, 'Remove from schedule'),
       el('button.btn', { onClick: () => select(null) }, 'Close')),
     el('p.muted', { style: { fontSize: '11px' } }, 'Arrow keys nudge 15 min (Shift = 1 hour), ← → change lane, Delete removes, Esc closes.'),
+  ].filter(Boolean));
+}
+
+
+/**
+ * The same block, for someone holding only the shared password: everything legible, nothing
+ * clickable. Written as a separate view rather than as twenty disabled inputs — a greyed-out
+ * form invites people to keep poking it, and the task status, which they *can* change, would be
+ * lost in the middle of it.
+ */
+function renderBlockReadOnly(root, p, a, ev, violations) {
+  const day = ev.days.find((d) => d.date === p.day);
+  const track = ev.tracks.find((t) => t.id === p.track_id);
+  const who = (p.resource_ids ?? []).map(resourceLabel);
+  const row = (k, v) => el('div.ro-row', {}, el('span.ro-k', {}, k), el('span.ro-v', {}, v));
+  root.append(...[
+    el('h2', {}, a?.name ?? p.activity_id),
+    el('p.muted', {}, `${a?.type ?? ''}${a?.delivery ? ' · ' + a.delivery + ' delivery' : ''}`),
+    violations.length ? el('div', {}, violations.map((v) => el('div', { class: `viol ${v.severity}` }, v.message))) : null,
+    el('div.ro-rows', {},
+      row('When', `${day ? day.label + ' · ' : ''}${fmtRange(p.start_min, p.start_min + p.duration_min)}`),
+      row('Lane', track?.name ?? p.track_id),
+      row('People', who.length ? who.join(', ') : 'nobody assigned yet'),
+      p.notes ? row('Notes', p.notes) : null),
+    // The one thing a viewer may change, so it keeps its full control and sits on its own.
+    renderTaskStatus(a, p),
+    el('p.muted.ro-note', {}, 'View only — ask the Course Director to move or reassign this. You can still tick your own tasks above.'),
+    el('button.btn', { onClick: () => select(null) }, 'Close'),
   ].filter(Boolean));
 }
 

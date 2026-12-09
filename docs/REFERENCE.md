@@ -48,13 +48,46 @@ phone, where the three columns stack vertically.
 
 ### The password gate
 
-On first visit a dialog asks for the **shared password**. One password for everyone — there are no
-individual accounts.
+On first visit a dialog asks for the **shared password**. There are no individual accounts: one
+password for everyone, plus a second one for the person who owns the schedule.
 
 | What you do | What you get |
 |---|---|
-| Enter the password | Real names, and the schedule saved on the website and shared with everyone |
-| **Continue without names** | The schedule still loads and is fully editable, but people show as role codes (`TG-1`, `ASPL-QM`) and **your changes are saved only in your own browser** |
+| Enter the **shared password** | Real names, the schedule from the website, and the ability to tick staff tasks — but **not** to change the schedule |
+| Also enter the **editor password** | Everything above, plus moving, adding, resizing, reassigning and deleting blocks |
+| **Continue without names** | The schedule still loads and is editable, but people show as role codes (`TG-1`, `ASPL-QM`) and **your changes are saved only in your own browser** |
+
+### Two tiers, and why
+
+The shared password goes to two dozen mostly teenaged staff. It needs to show them the plan and
+their own jobs; it does not need to let a stray thumb on a phone move Opening Flag by an hour.
+
+So the shared password is **view-only plus task status**, and a separate **editor password**
+unlocks changing the schedule. The header shows which one you have:
+
+| Header button | Meaning |
+|---|---|
+| **👁 View only · Unlock editing** | You can read everything and tick tasks. Click to enter the editor password. |
+| **✏️ Editing · Lock** | You can change the schedule. Click to drop back to view-only on this device. |
+
+In view-only mode: dragging does nothing, the resize handle does nothing, the arrow keys do not
+nudge, Undo / Redo / Load JSON / Quick activity are hidden, and clicking a block opens a read-only
+summary with its task status still live. **Save JSON and every export stay available** — taking a
+copy away harms nobody.
+
+The editor password is cached in `sessionStorage` and **closes with the tab**, unlike the shared
+password. A staff phone left on a picnic table is not an editing session.
+
+**This is enforced on the server, not in the browser.** `api/placements.php` resolves a role per
+request and refuses a write that changes `placements` or `customActivities` without the editor
+password, with `403 read_only`. Hiding the drag handles is a courtesy; the PHP is the lock. A
+viewer's write is accepted only when the schedule is byte-identical in substance to what is
+already stored — the comparison ignores array order and key order, because the client rebuilds
+those arrays constantly.
+
+If `api/config.php` has no `editor` entry, the site has no second tier and the shared password
+edits everything, exactly as it did before. That is the default, and an existing site keeps
+working until the Course Director sets an editor password.
 
 The password is cached in `sessionStorage` — it survives a reload but not closing the tab. It is
 scoped to the hostname, so moving the site to a new address makes everyone enter it once more.
