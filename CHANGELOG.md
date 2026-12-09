@@ -19,6 +19,15 @@ Notable changes to the Program Scheduler. Format follows [Keep a Changelog](http
   site keeps working until the editor password is set.
 
 ### Fixed
+- **"Continue without names" opened a blank app.** The schedule lives on the website behind the
+  shared password, so a browser without it has no schedule at all — but the canvas said
+  "Nothing scheduled in SD1 yet. Drag an activity from the left rail to start", inviting the
+  person to build one and reading, correctly, as a broken site. It now says the schedule has not
+  loaded and why, and offers the password box. Reported from an incognito window.
+- **Unlocking mid-session left you on an empty weekend.** Entering the password loaded the
+  schedule but left the picker on whatever was selected, usually the deliberately-blank SD1, so
+  the screen stayed empty and the password looked as though it had done nothing. Both unlock
+  paths now land on a weekend that has something on it.
 - **Staff task status never reached the website.** Both calls to the shared store rebuilt the
   document without `tasks`, and the store defaults that field to `{}`, so every save wrote an
   empty task map over everyone's work and the 20-second poll pulled the empty one back — a tick

@@ -1,6 +1,6 @@
 // Single in-memory state + undo stack. Drag-and-drop only ever mutates `placements` (and custom activities).
-import { uid } from './util.js?v=15';
-import { normalizeActivity } from './pack.js?v=15';
+import { uid } from './util.js?v=16';
+import { normalizeActivity } from './pack.js?v=16';
 
 export const state = {
   pack: null, eventId: null,

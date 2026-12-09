@@ -1,19 +1,19 @@
-import { PACK_ID } from './config.js?v=15';
-import { loadPack, normalizeActivity } from './pack.js?v=15';
-import { state, subscribe, setEvent, setView, undo, redo, currentEvent, replaceSchedule, addPlacement, eventPlacements, select, activities } from './state.js?v=15';
-import { localStore, serializeSchedule, downloadText, pickFile } from './store/localStore.js?v=15';
-import { renderRail } from './catalog.js?v=15';
-import { renderCanvas } from './canvas.js?v=15';
-import { installDrag } from './drag.js?v=15';
-import { renderBlockEditor, showQuickActivity } from './editor.js?v=15';
-import { evaluate, byPlacement, coverageMatrix } from './conflicts.js?v=15';
-import { validateSchedule } from './validateSchedule.js?v=15';
-import { progress } from './progress.js?v=15';
-import { fetchRosterBlob, decryptRoster, cachePassword, cachedPassword, forgetRoster, cryptoAvailable } from './roster.js?v=15';
-import { createApiStore, ApiConflict, ApiUnauthorized, ApiReadOnly } from './store/apiStore.js?v=15';
-import { el, clear } from './util.js?v=15';
-import { renderPrintView, printableEvents } from './export/printView.js?v=15';
-import { showHelp, renderHelpCard } from './help.js?v=15';
+import { PACK_ID } from './config.js?v=16';
+import { loadPack, normalizeActivity } from './pack.js?v=16';
+import { state, subscribe, setEvent, setView, undo, redo, currentEvent, replaceSchedule, addPlacement, eventPlacements, select, activities } from './state.js?v=16';
+import { localStore, serializeSchedule, downloadText, pickFile } from './store/localStore.js?v=16';
+import { renderRail } from './catalog.js?v=16';
+import { renderCanvas } from './canvas.js?v=16';
+import { installDrag } from './drag.js?v=16';
+import { renderBlockEditor, showQuickActivity } from './editor.js?v=16';
+import { evaluate, byPlacement, coverageMatrix } from './conflicts.js?v=16';
+import { validateSchedule } from './validateSchedule.js?v=16';
+import { progress } from './progress.js?v=16';
+import { fetchRosterBlob, decryptRoster, cachePassword, cachedPassword, forgetRoster, cryptoAvailable } from './roster.js?v=16';
+import { createApiStore, ApiConflict, ApiUnauthorized, ApiReadOnly } from './store/apiStore.js?v=16';
+import { el, clear } from './util.js?v=16';
+import { renderPrintView, printableEvents } from './export/printView.js?v=16';
+import { showHelp, renderHelpCard } from './help.js?v=16';
 
 const $ = (s) => document.querySelector(s);
 
@@ -304,8 +304,8 @@ function showImportReport(filename, { blocking, warning, counts, removes = 0 }) 
     document.addEventListener('keydown', onKey);
   });
 }
-async function exportRunOfShow() { const m = await import('./export/runOfShow.js?v=15'); m.exportRunOfShowCsv(); }
-async function exportSheetSync() { const m = await import('./export/sheetSync.js?v=15'); m.exportSheetSyncCsv(); }
+async function exportRunOfShow() { const m = await import('./export/runOfShow.js?v=16'); m.exportRunOfShowCsv(); }
+async function exportSheetSync() { const m = await import('./export/sheetSync.js?v=16'); m.exportSheetSyncCsv(); }
 
 // ---------- roster gate ----------
 function showGate(blob) {
@@ -318,11 +318,12 @@ function showGate(blob) {
       catch (ex) { err.textContent = ex.message; pw.select(); }
     } },
       el('h2', { style: { margin: 0 } }, 'Program Scheduler'),
-      el('p.muted', { style: { margin: 0 } }, `Enter the shared password to see staff names (${blob.count} on the roster) and to load and save the shared schedule. Without it you get role codes and a browser-only copy that nobody else sees.`),
+      el('p.muted', { style: { margin: 0 } }, `Enter the shared password to see staff names (${blob.count} on the roster) and to load the schedule everyone shares.`),
+      el('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Without it the schedule does not load at all: you get an empty copy in this browser that nobody else can see. The password is what opens it.'),
       cryptoAvailable() ? null : el('div.err', {}, 'Names need HTTPS or localhost to decrypt.'),
       pw, err,
       el('button.btn.primary', { type: 'submit' }, 'Unlock names'),
-      el('button.btn', { type: 'button', onClick: () => { overlay.remove(); resolve(false); } }, 'Continue without names')));
+      el('button.btn', { type: 'button', onClick: () => { overlay.remove(); resolve(false); } }, 'Continue without the schedule')));
     document.body.append(overlay); setTimeout(() => pw.focus(), 0);
   });
 }
@@ -479,7 +480,11 @@ export function render(what = 'all') {
   state.violations = evaluate({ placements: state.placements, activities: activities(), events: state.pack.events, constraints: state.pack.constraints });
   renderHeader();
   renderRail($('#rail'), { onQuickAdd: () => showQuickActivity(() => render('data')) });
-  renderCanvas($('#canvas'), { violationsByPlacement: byPlacement(state.violations) });
+  renderCanvas($('#canvas'), {
+    violationsByPlacement: byPlacement(state.violations),
+    // The way back in from the empty-canvas message, so the person is not left hunting the header.
+    onUnlock: state.rosterBlob ? () => showGate(state.rosterBlob).then(async (ok) => { if (ok) await connectToSite(); render('all'); }) : null,
+  });
   renderPanel();
   renderPrintView($('#print-view'));
 }
@@ -506,6 +511,12 @@ async function connectToSite() {
     } else {
       replaceSchedule({ placements: remote.placements, customActivities: remote.customActivities, tasks: remote.tasks });
       state.fileDirty = false;
+      // Unlocking mid-session loads the schedule but leaves the picker where it was, and where it
+      // was is often SD1 — deliberately blank — so the screen stays empty and the password looks
+      // like it did nothing. Land on a weekend that has something on it, unless ?event= asked.
+      if (!new URLSearchParams(location.search).get('event') && !eventPlacements(state.eventId).length) {
+        state.eventId = chooseEvent(null);
+      }
       setSync('saved', remote.savedAt ? `site copy v${remote.version}` : 'site copy is empty');
     }
     startPolling();

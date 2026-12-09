@@ -1,7 +1,7 @@
 // Center canvas: one section per event day, lanes per track, blocks sized by duration on the 15-minute spine.
-import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=15';
-import { state, currentEvent, eventPlacements, activityById, resourceLabel } from './state.js?v=15';
-import { el, clear, fmt12, fmtRange } from './util.js?v=15';
+import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=16';
+import { state, canEdit, currentEvent, eventPlacements, activityById, resourceLabel } from './state.js?v=16';
+import { el, clear, fmt12, fmtRange } from './util.js?v=16';
 
 export const slotsBetween = (a, b) => (b - a) / SLOT_MIN;
 export const minToY = (min, day) => slotsBetween(day.startMin, min) * PX_PER_SLOT;
@@ -40,7 +40,7 @@ export function blockGeometry(p, ev) {
   return { day, track, laneIdx, top, height, left, width };
 }
 
-export function renderCanvas(root, { violationsByPlacement = new Map() } = {}) {
+export function renderCanvas(root, { violationsByPlacement = new Map(), onUnlock = null } = {}) {
   clear(root);
   const ev = currentEvent();
   if (!ev) { root.append(el('p.empty', {}, 'No event selected.')); return; }
@@ -49,11 +49,21 @@ export function renderCanvas(root, { violationsByPlacement = new Map() } = {}) {
   const placements = eventPlacements(ev.id);
 
   if (!placements.length) {
+    // Two different nothings, and telling someone the wrong one is how an empty screen gets
+    // reported as a broken site. The schedule lives on the website behind the shared password,
+    // so a browser without it has no schedule at all — that is not an empty weekend waiting to
+    // be filled in, and inviting the person to start dragging would be a lie.
+    const neverLoaded = !state.remote && !state.placements.length;
     const others = state.pack.events.filter((e) => e.id !== ev.id && state.placements.some((p) => p.event_id === e.id));
-    root.append(el('div.empty-event', {},
-      el('strong', {}, `Nothing scheduled in ${ev.name} yet.`),
-      el('p.muted', {}, 'Drag an activity from the left rail onto a lane below to start.'),
-      others.length ? el('p.muted', {}, `Other events do have a schedule: ${others.map((e) => e.name).join(', ')}. Switch with the picker above.`) : null));
+    root.append(neverLoaded
+      ? el('div.empty-event.locked', {},
+          el('strong', {}, 'The schedule has not loaded, because this browser has no password.'),
+          el('p.muted', {}, 'Everyone’s schedule is kept on the website, and the shared password is what opens it. Without it you get this empty copy, which nobody else can see.'),
+          onUnlock ? el('button.btn.primary', { onClick: onUnlock }, 'Enter the shared password') : null)
+      : el('div.empty-event', {},
+          el('strong', {}, `Nothing scheduled in ${ev.name} yet.`),
+          el('p.muted', {}, canEdit() ? 'Drag an activity from the left rail onto a lane below to start.' : 'Nothing has been put on this weekend yet.'),
+          others.length ? el('p.muted', {}, `Other events do have a schedule: ${others.map((e) => e.name).join(', ')}. Switch with the picker above.`) : null));
   }
 
   for (const day of days) {

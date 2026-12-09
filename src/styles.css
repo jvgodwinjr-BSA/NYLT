@@ -258,3 +258,8 @@ body { font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 .ro-k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
 .ro-v { overflow-wrap: anywhere; }
 .ro-note { font-size: 11px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 10px; }
+
+/* The locked empty state is a dead end without a way out of it, so it carries its own button
+   and reads as a message rather than as a half-loaded page. */
+.empty-event.locked { border-color: #b45309; background: #fff8ed; }
+.empty-event.locked .btn { margin-top: 8px; }

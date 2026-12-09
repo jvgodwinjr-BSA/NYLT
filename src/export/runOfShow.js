@@ -1,8 +1,8 @@
 // Run-of-show CSV for the current event: one row per placement, day by day, in time order.
-import { state, currentEvent, eventPlacements, activityById, resourceLabel } from '../state.js?v=15';
-import { toCsv } from '../csv.js?v=15';
-import { downloadText, } from '../store/localStore.js?v=15';
-import { fmt12, minToHHMM } from '../util.js?v=15';
+import { state, currentEvent, eventPlacements, activityById, resourceLabel } from '../state.js?v=16';
+import { toCsv } from '../csv.js?v=16';
+import { downloadText, } from '../store/localStore.js?v=16';
+import { fmt12, minToHHMM } from '../util.js?v=16';
 
 export function runOfShowRows(ev = currentEvent(), violations = state.violations) {
   const vByP = new Map();

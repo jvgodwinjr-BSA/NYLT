@@ -10,8 +10,8 @@
 //
 // The shared password is deliberately not written here. A card handed to two dozen teenagers gets
 // photographed and forwarded, and at that point encrypting the roster has bought nothing.
-import { el, clear } from './util.js?v=15';
-import { state } from './state.js?v=15';
+import { el, clear } from './util.js?v=16';
+import { state } from './state.js?v=16';
 
 export const HELP = [
   {
