@@ -175,6 +175,31 @@ Four tabs when nothing is selected. Selecting a block replaces all of it with th
 - **Progress** — task completion and pace; see §5
 - **Practice coverage** — which presentations have a rehearsal slot; see §6.4
 
+### On a phone
+
+Below 760px the three-column layout is replaced by one pane at a time, chosen from a bar at the
+bottom of the screen:
+
+| Tab | What it shows |
+|---|---|
+| **Schedule** | The day canvas, one day at a time. Tapping a block opens its details as a sheet over the schedule rather than taking space from it. |
+| **My jobs** | The staff tasks, with their status dots. Not the full catalog — that is a tool for building a plan, and nobody builds a plan on a phone. |
+| **Progress** | The panel, on its Progress tab. The tab itself carries the count and the ahead-of-pace number. |
+
+The header shrinks to the weekend picker, the day picker, the issues button and a **⋯** menu
+holding everything else: help, Save/Load JSON, the exports, and both locks. Lanes narrow so a
+whole day fits the width, and the view defaults to **One day** — three days side by side needs
+about 1,400px of sideways scrolling on a phone and about none this way.
+
+This matters because it was measured, not guessed. Before it existed, signed in as staff on an
+iPhone: the toolbar took 39–79% of the screen, the catalog and details panes were pinned at 34%
+and 30% between them, and the schedule was given what was left — **24 pixels, showing 0 of 44
+blocks**. It now gets 80–85% and shows the whole day.
+
+Rotating a phone, or crossing the 760px boundary on a desktop, re-renders rather than just
+restyling: lane width is baked into every block's inline position, so a reflow alone would leave
+blocks in the wrong lane.
+
 ---
 
 ## 4. Scheduling

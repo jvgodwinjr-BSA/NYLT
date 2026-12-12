@@ -1,19 +1,19 @@
-import { PACK_ID } from './config.js?v=16';
-import { loadPack, normalizeActivity } from './pack.js?v=16';
-import { state, subscribe, setEvent, setView, undo, redo, currentEvent, replaceSchedule, addPlacement, eventPlacements, select, activities } from './state.js?v=16';
-import { localStore, serializeSchedule, downloadText, pickFile } from './store/localStore.js?v=16';
-import { renderRail } from './catalog.js?v=16';
-import { renderCanvas } from './canvas.js?v=16';
-import { installDrag } from './drag.js?v=16';
-import { renderBlockEditor, showQuickActivity } from './editor.js?v=16';
-import { evaluate, byPlacement, coverageMatrix } from './conflicts.js?v=16';
-import { validateSchedule } from './validateSchedule.js?v=16';
-import { progress } from './progress.js?v=16';
-import { fetchRosterBlob, decryptRoster, cachePassword, cachedPassword, forgetRoster, cryptoAvailable } from './roster.js?v=16';
-import { createApiStore, ApiConflict, ApiUnauthorized, ApiReadOnly } from './store/apiStore.js?v=16';
-import { el, clear } from './util.js?v=16';
-import { renderPrintView, printableEvents } from './export/printView.js?v=16';
-import { showHelp, renderHelpCard } from './help.js?v=16';
+import { PACK_ID, isPhone } from './config.js?v=20';
+import { loadPack, normalizeActivity } from './pack.js?v=20';
+import { state, subscribe, setEvent, setView, undo, redo, currentEvent, replaceSchedule, addPlacement, eventPlacements, select, activities } from './state.js?v=20';
+import { localStore, serializeSchedule, downloadText, pickFile } from './store/localStore.js?v=20';
+import { renderRail } from './catalog.js?v=20';
+import { renderCanvas } from './canvas.js?v=20';
+import { installDrag } from './drag.js?v=20';
+import { renderBlockEditor, showQuickActivity } from './editor.js?v=20';
+import { evaluate, byPlacement, coverageMatrix } from './conflicts.js?v=20';
+import { validateSchedule } from './validateSchedule.js?v=20';
+import { progress } from './progress.js?v=20';
+import { fetchRosterBlob, decryptRoster, cachePassword, cachedPassword, forgetRoster, cryptoAvailable } from './roster.js?v=20';
+import { createApiStore, ApiConflict, ApiUnauthorized, ApiReadOnly } from './store/apiStore.js?v=20';
+import { el, clear } from './util.js?v=20';
+import { renderPrintView, printableEvents } from './export/printView.js?v=20';
+import { showHelp, renderHelpCard } from './help.js?v=20';
 
 const $ = (s) => document.querySelector(s);
 
@@ -39,6 +39,8 @@ function chooseEvent(explicit) {
   return withContent?.id ?? (has(recalled) ? recalled : state.pack.events[0].id);
 }
 state.panelTab = 'event';
+// Phone only. On a desktop all three panes are on screen at once and this is ignored.
+state.mobileView = 'schedule';  // schedule | tasks | progress
 state.violations = [];
 state.remote = null;          // ApiStore when the site is saving for us
 state.editorPasswordSet = false; // whether this site has a view-only tier at all
@@ -123,33 +125,55 @@ function renderHeader() {
   const ev = currentEvent();
   const mine = state.violations.filter((v) => !v.quiet && (v.event_id === state.eventId || v.placement_ids.some((id) => eventPlacements().some((p) => p.id === id))));
   const hard = mine.filter((v) => v.severity === 'hard').length, soft = mine.length - hard;
-  h.append(...[
-    el('select.sel', { onChange: (e) => setEvent(e.target.value) }, state.pack.events.map((e) => el('option', { value: e.id, selected: e.id === state.eventId }, e.name))),
-    el('div.seg', {},
-      el('button', { class: 'seg-btn' + (state.view === 'all' ? ' on' : ''), onClick: () => setView('all') }, 'All days'),
-      el('button', { class: 'seg-btn' + (state.view === 'day' ? ' on' : ''), onClick: () => setView('day') }, 'One day')),
-    state.view === 'day' && ev ? el('select.sel', { onChange: (e) => setView('day', Number(e.target.value)) }, ev.days.map((d, i) => el('option', { value: i, selected: i === state.dayIndex }, `${d.label} · Day ${d.n}`))) : null,
-    el('button', { class: 'btn' + (hard ? ' has-hard' : soft ? ' has-soft' : ''), onClick: () => { select(null); state.panelTab = 'issues'; render('view'); }, title: 'Open the Issues panel' },
-      hard || soft ? `${hard ? hard + ' red' : ''}${hard && soft ? ' · ' : ''}${soft ? soft + ' amber' : ''}` : 'No issues'),
-    el('span.spacer'),
+  // Split into what a phone shows inline and what hides behind "More". On a 390px screen the
+  // full row wrapped to 343px — over half the display — and pushed the schedule off the bottom.
+  const phone = isPhone();
+  const dayToggle = el('div.seg', {},
+    el('button', { class: 'seg-btn' + (state.view === 'all' ? ' on' : ''), onClick: () => setView('all') }, 'All days'),
+    el('button', { class: 'seg-btn' + (state.view === 'day' ? ' on' : ''), onClick: () => setView('day') }, 'One day'));
+  const dayPicker = state.view === 'day' && ev
+    ? el('select.sel.day-sel', { onChange: (e) => setView('day', Number(e.target.value)) },
+        ev.days.map((d, i) => el('option', { value: i, selected: i === state.dayIndex }, phone ? `${d.label}` : `${d.label} · Day ${d.n}`)))
+    : null;
+  const issuesBtn = el('button', { class: 'btn issues-btn' + (hard ? ' has-hard' : soft ? ' has-soft' : ''), onClick: () => { select(null); state.panelTab = 'issues'; state.mobileView = 'progress'; render('view'); }, title: 'Open the Issues panel' },
+    hard || soft ? `${hard ? hard + ' red' : ''}${hard && soft ? ' · ' : ''}${soft ? soft + ' amber' : ''}` : 'No issues');
+
+  const primary = phone
+    ? [el('select.sel.ev-sel', { onChange: (e) => setEvent(e.target.value) }, state.pack.events.map((e) => el('option', { value: e.id, selected: e.id === state.eventId }, e.id))), dayPicker, issuesBtn]
+    : [el('select.sel', { onChange: (e) => setEvent(e.target.value) }, state.pack.events.map((e) => el('option', { value: e.id, selected: e.id === state.eventId }, e.name))), dayToggle, dayPicker, issuesBtn];
+
+  const actions = [
     el('button.btn', { onClick: openHelp, title: 'How to use this' }, '? Help'),
     state.canEdit ? el('button.btn', { onClick: undo, title: 'Ctrl/Cmd-Z' }, 'Undo') : null,
     state.canEdit ? el('button.btn', { onClick: redo, title: 'Ctrl/Cmd-Shift-Z' }, 'Redo') : null,
     el('button.btn', { onClick: saveJson }, 'Save JSON'),
     state.canEdit ? el('button.btn', { onClick: loadJson }, 'Load JSON') : null,
-    el('div.menu', {}, el('button.btn', { onClick: (e) => e.currentTarget.parentElement.classList.toggle('open') }, 'Export ▾'),
-      el('div.menu-items', {},
-        el('button.btn', { onClick: () => exportRunOfShow() }, 'Run-of-show CSV (this event)'),
-        el('button.btn', { onClick: () => exportSheetSync() }, 'Authority sheet sync CSV'),
-        el('button.btn', { onClick: () => window.print() }, 'Print / Save as PDF (this event)'),
-        el('button.btn', { onClick: printAllEvents, title: 'Every weekend that has something scheduled, each starting on a new page' },
-          `Print all weekends (${printableEvents().length})`))),
+  ].filter(Boolean);
+
+  const exports = [
+    el('button.btn', { onClick: () => exportRunOfShow() }, 'Run-of-show CSV (this event)'),
+    el('button.btn', { onClick: () => exportSheetSync() }, 'Authority sheet sync CSV'),
+    el('button.btn', { onClick: () => window.print() }, 'Print / Save as PDF (this event)'),
+    el('button.btn', { onClick: printAllEvents, title: 'Every weekend that has something scheduled, each starting on a new page' },
+      `Print all weekends (${printableEvents().length})`),
+  ];
+
+  // The two locks: names, and editing. Grouped because they are the controls people hunt for.
+  const locks = [
     state.rosterBlob ? (state.roster
       ? el('button.btn', { onClick: () => { forgetRoster(); state.roster = null; state.password = null; state.remote = null; clearInterval(pollTimer); setSync('local', 'locked'); render('view'); }, title: 'Forget the password on this device and stop saving to the site' }, '🔓 Names on · Lock')
       : el('button.btn', { onClick: () => showGate(state.rosterBlob).then(async (ok) => { if (ok) await connectToSite(); render('view'); }) }, '🔒 Unlock names')) : null,
     editLockButton(),
-    syncIndicator(),
-  ].filter(Boolean));
+  ].filter(Boolean);
+
+  const menu = (label, items) => el('div.menu', {},
+    el('button.btn', { onClick: (e) => e.currentTarget.parentElement.classList.toggle('open') }, label),
+    el('div.menu-items', {}, items));
+
+  h.append(...(isPhone()
+    ? [...primary, el('span.spacer'), menu('⋯', [dayToggle, ...actions, ...exports, ...locks]), syncIndicator()]
+    : [...primary, el('span.spacer'), ...actions, menu('Export ▾', exports), ...locks, syncIndicator()]
+  ).filter(Boolean));
 }
 
 /**
@@ -211,20 +235,21 @@ function showEditorGate() {
 }
 
 function syncIndicator() {
+  const phone = isPhone();
   if (!state.remote) {
     const why = state.syncNote ? ` (${state.syncNote})` : '';
-    return el('span', { id: 'save-state', class: 'save-state' + (state.fileDirty ? ' dirty' : ''), title: 'Changes are kept in this browser only. Use Save JSON to share them.' },
-      `browser only${why}`);
+    return el('span', { id: 'save-state', class: 'save-state' + (state.fileDirty ? ' dirty' : ''), title: `Changes are kept in this browser only${why}. Use Save JSON to share them.` },
+      phone ? 'offline' : `browser only${why}`);
   }
   const map = {
-    pending: ['sync', '● saving soon'],
-    saving: ['sync', 'saving to site…'],
+    pending: ['sync', phone ? '●' : '● saving soon'],
+    saving: ['sync', phone ? 'saving…' : 'saving to site…'],
     saved: [`sync ok${state.canEdit ? '' : ' view'}`, state.canEdit
-      ? `✓ saved to site${state.syncNote ? ' · ' + state.syncNote : ''}`
-      : '👁 view only · tasks save'],
-    readonly: ['sync bad', '⚠ not saved — view only'],
-    error: ['sync bad', `⚠ not saved — retrying`],
-    conflict: ['sync bad', '⚠ conflict — see banner'],
+      ? (phone ? '✓ saved' : `✓ saved to site${state.syncNote ? ' · ' + state.syncNote : ''}`)
+      : (phone ? '👁 view' : '👁 view only · tasks save')],
+    readonly: ['sync bad', phone ? '⚠ view only' : '⚠ not saved — view only'],
+    error: ['sync bad', phone ? '⚠ unsaved' : '⚠ not saved — retrying'],
+    conflict: ['sync bad', phone ? '⚠ clash' : '⚠ conflict — see banner'],
   };
   const [cls, text] = map[state.sync] ?? ['sync', ''];
   return el('span', { id: 'save-state', class: `save-state ${cls}`, title: state.syncNote || 'Everyone with the password sees this schedule.' }, text);
@@ -304,8 +329,8 @@ function showImportReport(filename, { blocking, warning, counts, removes = 0 }) 
     document.addEventListener('keydown', onKey);
   });
 }
-async function exportRunOfShow() { const m = await import('./export/runOfShow.js?v=16'); m.exportRunOfShowCsv(); }
-async function exportSheetSync() { const m = await import('./export/sheetSync.js?v=16'); m.exportSheetSyncCsv(); }
+async function exportRunOfShow() { const m = await import('./export/runOfShow.js?v=20'); m.exportRunOfShowCsv(); }
+async function exportSheetSync() { const m = await import('./export/sheetSync.js?v=20'); m.exportSheetSyncCsv(); }
 
 // ---------- roster gate ----------
 function showGate(blob) {
@@ -474,6 +499,40 @@ function renderPanel() {
 }
 
 // ---------- render ----------
+/**
+ * Which panes the phone layout shows. Everything else is CSS keyed off these classes, so the
+ * desktop layout is untouched by any of it.
+ */
+function syncBodyClasses() {
+  const b = document.body.classList;
+  b.toggle('phone', isPhone());
+  for (const v of ['schedule', 'tasks', 'progress']) b.toggle(`mv-${v}`, state.mobileView === v);
+  // A selected block opens the details as a sheet over the schedule rather than as a third pane.
+  b.toggle('has-selection', !!state.selectedId);
+}
+
+/** The phone tab bar: the schedule, the jobs, and the number that says how far ahead you are. */
+function renderMobileTabs() {
+  const nav = clear($('#mtabs'));
+  const go = (v) => {
+    state.mobileView = v;
+    // The Progress tab is the panel's progress view; the Issues button routes here too and keeps
+    // its own tab, so only an explicit tap resets it.
+    if (v === 'progress') state.panelTab = 'progress';
+    if (v !== 'schedule') select(null);
+    render('view');
+  };
+  const tab = (v, label, sub) => el('button', { class: 'mtab' + (state.mobileView === v ? ' on' : ''), onClick: () => go(v) },
+    el('span.mtab-l', {}, label), sub ? el('span.mtab-s', {}, sub) : null);
+  // The count on the tab is the point of the tab: it shrinks as the team works, which is the
+  // whole motivation behind the task feature.
+  const r = progress({ activities: activities(), placements: state.placements, events: state.pack.events, tasks: state.tasks });
+  nav.append(
+    tab('schedule', 'Schedule'),
+    tab('tasks', 'My jobs', `${r.done}/${r.total}`),
+    tab('progress', 'Progress', r.aheadBy > 0 ? `+${r.aheadBy}` : null));
+}
+
 export function render(what = 'all') {
   rememberEvent(state.eventId);
   if (what === 'data') { localStore.save(state.pack.id, serializeSchedule(state)); scheduleRemoteSave(); }
@@ -486,6 +545,8 @@ export function render(what = 'all') {
     onUnlock: state.rosterBlob ? () => showGate(state.rosterBlob).then(async (ok) => { if (ok) await connectToSite(); render('all'); }) : null,
   });
   renderPanel();
+  renderMobileTabs();
+  syncBodyClasses();
   renderPrintView($('#print-view'));
 }
 
@@ -542,10 +603,20 @@ async function init() {
     try { state.roster = await decryptRoster(state.rosterBlob, cached); state.password = cached; } catch { forgetRoster(); }
   }
   if (state.rosterBlob && !state.roster && !q.has('nogate')) await showGate(state.rosterBlob);
+  // Three days side by side needs ~1,400px of sideways scrolling on a phone; one day needs none.
+  if (isPhone() && !q.has('view')) state.view = 'day';
   await connectToSite();
   if (!q.get('event')) state.eventId = chooseEvent(null);
   subscribe(render);
   installDrag({ rail: $('#rail'), canvas: $('#canvas') });
+  // Crossing the breakpoint changes the layout AND the lane width, which is baked into every
+  // block's inline style — so a rotation has to re-render, not just restyle.
+  let wasPhone = isPhone();
+  addEventListener('resize', () => {
+    const now = isPhone();
+    if (now !== wasPhone) { wasPhone = now; if (now) state.view = 'day'; render('all'); }
+    else if (now) render('view');   // width changed within phone range: lanes resize with it
+  });
   document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } });
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open')); });
   render('all');

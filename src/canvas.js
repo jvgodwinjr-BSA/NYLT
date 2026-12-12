@@ -1,7 +1,7 @@
 // Center canvas: one section per event day, lanes per track, blocks sized by duration on the 15-minute spine.
-import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=16';
-import { state, canEdit, currentEvent, eventPlacements, activityById, resourceLabel } from './state.js?v=16';
-import { el, clear, fmt12, fmtRange } from './util.js?v=16';
+import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, laneWidth } from './config.js?v=20';
+import { state, canEdit, currentEvent, eventPlacements, activityById, resourceLabel } from './state.js?v=20';
+import { el, clear, fmt12, fmtRange } from './util.js?v=20';
 
 export const slotsBetween = (a, b) => (b - a) / SLOT_MIN;
 export const minToY = (min, day) => slotsBetween(day.startMin, min) * PX_PER_SLOT;
@@ -35,8 +35,9 @@ export function blockGeometry(p, ev) {
   const track = ev.tracks[laneIdx];
   const top = minToY(p.start_min, day);
   const height = Math.max(PX_PER_SLOT, (p.duration_min / SLOT_MIN) * PX_PER_SLOT);
-  const left = GUTTER_PX + (track?.is_all_hands ? 0 : laneIdx * LANE_PX);
-  const width = track?.is_all_hands ? ev.tracks.length * LANE_PX : LANE_PX;
+  const LW = laneWidth(ev.tracks.length);
+  const left = GUTTER_PX + (track?.is_all_hands ? 0 : laneIdx * LW);
+  const width = track?.is_all_hands ? ev.tracks.length * LW : LW;
   return { day, track, laneIdx, top, height, left, width };
 }
 
@@ -45,7 +46,8 @@ export function renderCanvas(root, { violationsByPlacement = new Map(), onUnlock
   const ev = currentEvent();
   if (!ev) { root.append(el('p.empty', {}, 'No event selected.')); return; }
   const days = state.view === 'day' ? [ev.days[Math.min(state.dayIndex, ev.days.length - 1)]] : ev.days;
-  const width = GUTTER_PX + ev.tracks.length * LANE_PX;
+  const LW = laneWidth(ev.tracks.length);
+  const width = GUTTER_PX + ev.tracks.length * LW;
   const placements = eventPlacements(ev.id);
 
   if (!placements.length) {
@@ -75,7 +77,7 @@ export function renderCanvas(root, { violationsByPlacement = new Map(), onUnlock
     body.append(gutter);
     // lanes
     ev.tracks.forEach((t, i) => body.append(el('div.lane', { class: `lane${t.is_all_hands ? ' all-hands' : ''}`, dataset: { trackId: t.id, laneIdx: i },
-      style: { left: `${GUTTER_PX + i * LANE_PX}px`, width: `${LANE_PX}px`, '--slot': `${PX_PER_SLOT}px`, '--hour': `${PX_PER_SLOT * 4}px` } })));
+      style: { left: `${GUTTER_PX + i * LW}px`, width: `${LW}px`, '--slot': `${PX_PER_SLOT}px`, '--hour': `${PX_PER_SLOT * 4}px` } })));
     // blocks
     for (const p of placements.filter((p) => p.day === day.date)) {
       const g = blockGeometry(p, ev); if (!g) continue;
@@ -104,7 +106,7 @@ export function renderCanvas(root, { violationsByPlacement = new Map(), onUnlock
       body.append(block);
     }
     const heads = el('div.lane-heads', { style: { width: `${width}px` } }, el('div', { style: { width: `${GUTTER_PX}px` } }),
-      ev.tracks.map((t) => el('div.lane-head', { class: `lane-head${t.is_all_hands ? ' all-hands' : ''}`, style: { width: `${LANE_PX}px` } }, t.name)));
+      ev.tracks.map((t) => el('div.lane-head', { class: `lane-head${t.is_all_hands ? ' all-hands' : ''}`, style: { width: `${LW}px` } }, t.name)));
     root.append(el('section.day', { dataset: { day: day.date } },
       el('header.day-head', {}, el('strong', {}, `${day.label} · Day ${day.n}`), el('span.muted', {}, ` ${fmtRange(day.startMin, day.endMin)}`)),
       heads, body));

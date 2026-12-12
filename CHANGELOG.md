@@ -18,7 +18,18 @@ Notable changes to the Program Scheduler. Format follows [Keep a Changelog](http
   Omit it (or `--no-editor`) and the shared password edits everything, as before — an existing
   site keeps working until the editor password is set.
 
+- **A phone layout.** Below 760px the app is one pane at a time, chosen from a bar at the bottom:
+  **Schedule**, **My jobs**, **Progress**. The header collapses to the weekend picker, the day
+  picker, the issues button and a **⋯** menu; lanes narrow so a day fits the width; the view
+  defaults to one day; tapping a block opens a sheet over the schedule instead of taking a pane
+  from it; and every control in reach of a thumb is at least 34px.
+
 ### Fixed
+- **The schedule was invisible on a phone.** Measured on three iPhones, signed in as staff: the
+  toolbar took 39–79% of the screen, the catalog and details panes were pinned at 34% and 30%
+  between them, and the schedule — the point of the site — was given what was left over, which
+  came to **24px showing 0 of 44 blocks**, plus ~1,400px of sideways scrolling. It now gets
+  80–85% of the screen and shows the whole day with no sideways scrolling.
 - **"Continue without names" opened a blank app.** The schedule lives on the website behind the
   shared password, so a browser without it has no schedule at all — but the canvas said
   "Nothing scheduled in SD1 yet. Drag an activity from the left rail to start", inviting the

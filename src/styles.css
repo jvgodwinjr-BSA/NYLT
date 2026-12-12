@@ -13,6 +13,7 @@ body { font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 .brand { font-weight: 600; white-space: nowrap; }
 .controls { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .spacer { flex: 1; }
+.mtabs { display: none; }
 .muted { color: var(--muted); }
 .btn, .sel, .chip, .seg-btn { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 .btn:hover, .chip:hover, .seg-btn:hover { border-color: var(--accent); }
@@ -263,3 +264,83 @@ body { font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
    and reads as a message rather than as a half-loaded page. */
 .empty-event.locked { border-color: #b45309; background: #fff8ed; }
 .empty-event.locked .btn { margin-top: 8px; }
+
+/* ================= phone =================================================
+   Measured before this existed, signed in as staff on three iPhones: the toolbar took 39-79% of
+   the screen, the catalog and the details pane were pinned at 34vh and 30vh between them, and the
+   schedule — the entire point — was handed what was left, which came to 24px showing 0 of 44
+   blocks. The fix is not styling, it is priority: show one pane at a time, and let the schedule
+   have the screen.
+
+   A phone shows the schedule and the staff tasks. The catalog is a tool for building a plan, and
+   nobody builds a plan on a phone. */
+@media (max-width: 760px) {
+  html, body { height: 100%; }
+  body {
+    /* dvh, not vh: iOS Safari's address bar makes vh taller than what you can actually see, so a
+       100vh layout hides its own last rows behind the browser chrome. */
+    height: 100dvh;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "top" "main" "tabs";
+    overflow: hidden;            /* each pane scrolls itself; the page does not */
+  }
+
+  /* One pane at a time, all sharing the same grid cell. */
+  .rail, .canvas, .panel { grid-area: main; min-width: 0; min-height: 0; max-height: none; display: none; }
+  .rail, .panel { border: 0; border-top: 1px solid var(--line); }
+  body.mv-schedule .canvas { display: flex; }
+  body.mv-tasks .rail { display: flex; }
+  body.mv-progress .panel { display: block; }
+
+  /* Tapping a block opens the details over the schedule rather than taking a pane from it. The
+     schedule stays visible behind, so you keep your place. */
+  body.has-selection .panel {
+    display: block; position: fixed; left: 0; right: 0; bottom: 58px; top: auto;
+    max-height: 60dvh; overflow: auto; z-index: 60;
+    border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0,0,0,.18);
+    border-radius: 12px 12px 0 0;
+  }
+  body.has-selection .panel .tabs { display: none; }  /* a sheet about one block needs no tabs */
+
+  /* ---- the bar at the bottom, where a thumb is ---- */
+  .mtabs {
+    grid-area: tabs; display: flex; background: var(--panel); border-top: 1px solid var(--line);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); gap: 4px; z-index: 70;
+  }
+  .mtab {
+    flex: 1; min-height: 46px; font: inherit; border: 0; background: none; border-radius: 8px;
+    color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1px; cursor: pointer; padding: 4px 2px;
+  }
+  .mtab.on { background: var(--bg); color: var(--text); font-weight: 600; }
+  .mtab-l { font-size: 12px; }
+  .mtab-s { font-size: 10px; color: var(--muted); font-weight: 400; }
+
+  /* ---- the header, cut to what a phone needs ---- */
+  #top { height: auto; padding: 6px 8px; gap: 6px; flex-wrap: nowrap; align-items: center; }
+  .brand { display: none; }           /* the tab bar says where you are */
+  #controls { flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+  /* The event picker only needs to say which weekend; the day picker carries the date, and had
+     collapsed to a bare chevron with its label invisible. */
+  #controls .ev-sel { flex: 0 0 auto; width: auto; min-width: 72px; }
+  #controls .day-sel { flex: 1 1 auto; min-width: 104px; }
+  #controls .issues-btn { flex: 0 0 auto; white-space: nowrap; }
+  #controls .spacer { flex: 1 1 auto; height: auto; }
+  #controls .save-state { flex: 0 0 auto; white-space: nowrap; font-size: 11px; }
+  /* 44px is the iOS tap target. Everything in reach of a thumb clears it. */
+  #controls .btn, #controls .seg-btn, #controls .sel { min-height: 44px; }
+  .menu-items { max-height: 70dvh; overflow: auto; }
+  .menu-items .btn { min-height: 44px; text-align: left; }
+
+  /* ---- the task list, which is the other half of the brief ---- */
+  .rail-item { padding: 10px; }
+  .ri-dot { min-width: 34px; min-height: 34px; }   /* the control staff tap most */
+  .rail-head { padding: 8px; }
+  .rail-search { min-height: 44px; }
+
+  /* ---- the schedule ---- */
+  .canvas { padding: 8px; gap: 10px; }
+  .day-head { font-size: 12px; }
+  .status-btn { min-height: 38px; }
+}

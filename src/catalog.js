@@ -1,8 +1,8 @@
 // Left rail: the catalog. Never consumes an item; shows how many times each is placed in the current event.
-import { TYPE_ORDER } from './config.js?v=16';
-import { state, canEdit, activities, eventPlacements, setFilters, setTaskStatus } from './state.js?v=16';
-import { el, clear } from './util.js?v=16';
-import { isTask, taskStatus, taskTally, taskKey, TASK_STATUS_LABEL } from './progress.js?v=16';
+import { TYPE_ORDER, isPhone } from './config.js?v=20';
+import { state, canEdit, activities, eventPlacements, setFilters, setTaskStatus } from './state.js?v=20';
+import { el, clear } from './util.js?v=20';
+import { isTask, taskStatus, taskTally, taskKey, TASK_STATUS_LABEL } from './progress.js?v=20';
 
 const TYPE_LABEL = { presentation: 'Presentations', meal: 'Meals', ceremony: 'Ceremonies', meeting: 'Meetings', outpost: 'Outpost', game: 'Games & activities', logistics: 'Logistics', staff_task: 'Staff tasks', other: 'Other' };
 
@@ -11,11 +11,14 @@ const taskEntryBy = (a, placement) => state.tasks?.[taskKey(a, placement)]?.by ?
 export function renderRail(root, { onQuickAdd } = {}) {
   clear(root);
   const f = state.filters;
+  // On a phone this pane is "my jobs", not a catalog: the catalog exists to be dragged from, and
+  // nobody builds a schedule on a phone. Staff tasks only, and no type chips to wade through.
+  const tasksOnly = isPhone();
   const counts = new Map();
   for (const p of eventPlacements()) counts.set(p.activity_id, (counts.get(p.activity_id) ?? 0) + 1);
 
   const search = el('input.rail-search', { type: 'search', placeholder: 'Search activities…', value: f.q, onInput: (e) => setFilters({ q: e.target.value }) });
-  const types = TYPE_ORDER.filter((t) => activities().some((a) => a.type === t));
+  const types = TYPE_ORDER.filter((t) => activities().some((a) => a.type === t) && (!tasksOnly || activities().some((a) => a.type === t && isTask(a))));
   const chips = el('div.chips', {},
     el('button.chip', { class: 'chip' + (f.type ? '' : ' on'), onClick: () => setFilters({ type: '' }) }, 'All'),
     types.map((t) => el('button', { class: 'chip' + (f.type === t ? ' on' : ''), onClick: () => setFilters({ type: f.type === t ? '' : t }) }, TYPE_LABEL[t] ?? t)));
@@ -23,13 +26,15 @@ export function renderRail(root, { onQuickAdd } = {}) {
   // Most staff tasks are never placed on the clock, so "hide finished" is the filter that actually
   // shrinks the list as the team works through it.
   const hideDone = el('label.rail-toggle', {}, el('input', { type: 'checkbox', checked: f.hideDone, onChange: (e) => setFilters({ hideDone: e.target.checked }) }), ' Hide finished tasks');
-  root.append(el('div.rail-head', {}, search, chips, unplaced, hideDone));
+  root.append(tasksOnly
+    ? el('div.rail-head', {}, search, hideDone)
+    : el('div.rail-head', {}, search, chips, unplaced, hideDone));
 
   const q = f.q.trim().toLowerCase();
   const list = el('div.rail-list');
   for (const t of types) {
     if (f.type && f.type !== t) continue;
-    const items = activities().filter((a) => a.type === t)
+    const items = activities().filter((a) => a.type === t).filter((a) => !tasksOnly || isTask(a))
       .filter((a) => !q || `${a.name} ${(a.tags ?? []).join(' ')} ${a.notes ?? ''}`.toLowerCase().includes(q))
       .filter((a) => !f.unplacedOnly || !counts.get(a.id))
       // "Finished" for a repeated task means every occurrence, not the first one.
@@ -64,5 +69,5 @@ export function renderRail(root, { onQuickAdd } = {}) {
     }
   }
   root.append(list);
-  if (canEdit()) root.append(el('div.rail-foot', {}, el('button.btn', { onClick: onQuickAdd }, '+ Quick activity')));
+  if (canEdit() && !tasksOnly) root.append(el('div.rail-foot', {}, el('button.btn', { onClick: onQuickAdd }, '+ Quick activity')));
 }

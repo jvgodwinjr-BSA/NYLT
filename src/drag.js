@@ -1,9 +1,9 @@
 // Pointer-event drag for the whole canvas: rail item -> canvas (create), block move, block resize. One code path.
 // Nothing here writes state until pointerup; a ghost shows where the block will land, snapped to the 15-minute grid.
-import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, LANE_PX } from './config.js?v=16';
-import { state, canEdit, currentEvent, activityById, addPlacement, updatePlacement, select } from './state.js?v=16';
-import { yToMin, minToY, blockMetaText, isCompact } from './canvas.js?v=16';
-import { fmtRange } from './util.js?v=16';
+import { PX_PER_SLOT, SLOT_MIN, GUTTER_PX, laneWidth } from './config.js?v=20';
+import { state, canEdit, currentEvent, activityById, addPlacement, updatePlacement, select } from './state.js?v=20';
+import { yToMin, minToY, blockMetaText, isCompact } from './canvas.js?v=20';
+import { fmtRange } from './util.js?v=20';
 
 const DRAG_THRESHOLD = 4; // px before a press becomes a drag (so clicks still select)
 
@@ -23,7 +23,7 @@ function targetFor(x, y, duration, grabOffsetY = 0) {
   const rect = body.getBoundingClientRect();
   const relY = y - rect.top - grabOffsetY;
   const relX = x - rect.left;
-  let laneIdx = Math.floor((relX - GUTTER_PX) / LANE_PX);
+  let laneIdx = Math.floor((relX - GUTTER_PX) / laneWidth(ev.tracks.length));
   laneIdx = Math.max(0, Math.min(ev.tracks.length - 1, laneIdx));
   const track = ev.tracks[laneIdx];
   let start = yToMin(relY, day);
@@ -35,7 +35,8 @@ function makeGhost(label, duration, track, evTrackCount) {
   const g = document.createElement('div');
   g.className = 'block ghost';
   g.style.height = `${(duration / SLOT_MIN) * PX_PER_SLOT}px`;
-  g.style.width = `${track?.is_all_hands ? evTrackCount * LANE_PX : LANE_PX}px`;
+  const LW = laneWidth(evTrackCount);
+  g.style.width = `${track?.is_all_hands ? evTrackCount * LW : LW}px`;
   g.innerHTML = `<div class="b-name"></div><div class="b-meta"></div>`;
   g.querySelector('.b-name').textContent = label;
   document.body.append(g);
@@ -99,12 +100,13 @@ export function installDrag({ rail, canvas, onChange }) {
     const t = targetFor(e.clientX, e.clientY, session.duration, session.grabOffsetY);
     document.querySelectorAll('.lane.drop-ok').forEach((l) => l.classList.remove('drop-ok'));
     const g = session.ghost;
-    if (!t) { g.style.left = `${e.clientX + 8}px`; g.style.top = `${e.clientY - 10}px`; g.style.width = `${LANE_PX}px`; g.classList.add('off'); session.target = null; return; }
+    if (!t) { g.style.left = `${e.clientX + 8}px`; g.style.top = `${e.clientY - 10}px`; g.style.width = `${laneWidth(currentEvent().tracks.length)}px`; g.classList.add('off'); session.target = null; return; }
     g.classList.remove('off');
     const rect = t.body.getBoundingClientRect();
     const span = t.track?.is_all_hands;
-    g.style.width = `${span ? t.ev?.tracks?.length * LANE_PX || currentEvent().tracks.length * LANE_PX : LANE_PX}px`;
-    g.style.left = `${rect.left + GUTTER_PX + (span ? 0 : t.laneIdx * LANE_PX)}px`;
+    const LW = laneWidth(currentEvent().tracks.length);
+    g.style.width = `${span ? currentEvent().tracks.length * LW : LW}px`;
+    g.style.left = `${rect.left + GUTTER_PX + (span ? 0 : t.laneIdx * LW)}px`;
     g.style.top = `${rect.top + minToY(t.start, t.day)}px`;
     g.querySelector('.b-meta').textContent = fmtRange(t.start, t.start + session.duration);
     t.body.querySelector(`.lane[data-track-id="${t.track.id}"]`)?.classList.add('drop-ok');
@@ -151,6 +153,6 @@ export function installDrag({ rail, canvas, onChange }) {
     else if (e.key === 'ArrowDown') { e.preventDefault(); updatePlacement(p.id, { start_min: Math.min(day.endMin - SLOT_MIN, p.start_min + step) }); }
     else if (e.key === 'ArrowLeft' && laneIdx > 0) { e.preventDefault(); updatePlacement(p.id, { track_id: ev.tracks[laneIdx - 1].id }); }
     else if (e.key === 'ArrowRight' && laneIdx < ev.tracks.length - 1) { e.preventDefault(); updatePlacement(p.id, { track_id: ev.tracks[laneIdx + 1].id }); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); import('./state.js?v=16').then((m) => m.removePlacement(p.id)); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); import('./state.js?v=20').then((m) => m.removePlacement(p.id)); }
   });
 }

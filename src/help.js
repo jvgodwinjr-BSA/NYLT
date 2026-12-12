@@ -10,8 +10,8 @@
 //
 // The shared password is deliberately not written here. A card handed to two dozen teenagers gets
 // photographed and forwarded, and at that point encrypting the roster has bought nothing.
-import { el, clear } from './util.js?v=16';
-import { state } from './state.js?v=16';
+import { el, clear } from './util.js?v=20';
+import { state } from './state.js?v=20';
 
 export const HELP = [
   {
@@ -26,9 +26,15 @@ export const HELP = [
         'Without it the schedule still shows, but people appear as role codes like TG-1 instead of names, and nothing you do is shared.'],
   },
   {
+    h: 'On a phone',
+    card: true,
+    p: ['Three buttons along the bottom: **Schedule**, **My jobs**, **Progress**. That is the whole app.',
+        'The schedule opens on one day at a time — use the date picker at the top to change days, and the weekend picker beside it to change weekends.'],
+  },
+  {
     h: 'Find your jobs',
     card: true,
-    steps: ['Tap **Staff tasks** in the row of buttons at the top left.',
+    steps: ['Tap **My jobs** at the bottom of the screen (on a computer, **Staff tasks** in the left rail).',
             'Type your weekend in the search box — `sd3` finds everything for SD3.',
             'That is your list.'],
   },
